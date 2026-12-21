@@ -230,3 +230,38 @@ test("gateway starts safely but refuses malformed persisted state contents", asy
   assert.equal(snapshot.quotes.length, 0);
   assert.equal(snapshot.trades.length, 0);
 });
+
+test("gateway restores legacy version-1 state without per-venue provider metadata", async (t) => {
+  const port = await freePort();
+  const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), "openchart-gateway-legacy-"));
+  const stateFile = path.join(stateDir, "market-state.json");
+  await fs.writeFile(stateFile, JSON.stringify({
+    version: 1, instruments: [], quotes: [], trades: [], history: [],
+    sequences: [], lastMarketEventAtByKey: [], lastEventAt: null, lastProvider: null,
+  }));
+  let child = spawn(process.execPath, [serverPath], {
+    env: { ...process.env, OPENCHART_GATEWAY_HOST: "127.0.0.1",
+      OPENCHART_GATEWAY_PORT: String(port), OPENCHART_INGEST_TOKEN: "test-only-secret",
+      OPENCHART_GATEWAY_STATE_FILE: stateFile },
+    stdio: "ignore",
+  });
+  t.after(async () => {
+    if (child && child.exitCode === null) child.kill("SIGTERM");
+    await fs.rm(stateDir, { recursive: true, force: true });
+  });
+
+  const base = `http://127.0.0.1:${port}`;
+  let ready = false;
+  for (let i = 0; i < 40; i++) {
+    try {
+      const response = await fetch(base + "/health");
+      if (response.ok) { ready = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(ready, true, "gateway should start with a legacy version-1 snapshot");
+  const status = await (await fetch(base + "/v1/status")).json();
+  assert.equal(status.persistence.state, "saved");
+  assert.equal(status.venues.DFM.provider, null);
+  assert.equal(status.venues.ADX.provider, null);
+});

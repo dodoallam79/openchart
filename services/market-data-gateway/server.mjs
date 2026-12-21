@@ -76,14 +76,14 @@ function eventKey(event) {
 function applyEvent(event) {
   if (!validateBase(event)) return { ok: false, error: "invalid_event" };
   const key = eventKey(event);
-  const seqKey = key + ":" + event.type;
+  const seqKey = event.provider + ":" + key + ":" + event.type;
   const previousSequence = sequences.get(seqKey);
   if (previousSequence !== undefined && event.sequence <= previousSequence) {
     return { ok: false, error: "duplicate_or_out_of_order_sequence" };
   }
 
   if (event.type === "instrument") {
-    if (!validText(event.name, 160) || !validText(event.currency, 8)
+    if (!validText(event.name, 160) || event.currency !== "AED"
       || !validText(event.mic, 8) || !Number.isFinite(event.tickSize)
       || event.tickSize <= 0 || !Number.isFinite(event.lotSize) || event.lotSize <= 0) {
       return { ok: false, error: "invalid_instrument" };

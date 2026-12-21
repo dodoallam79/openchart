@@ -46,7 +46,8 @@ function stateCard(venue,value){
  const state=value&&value.state||"unavailable";$(""+venue.toLowerCase()+"-state").textContent=UAEMarketData.feedLabel(value);
  $(""+venue.toLowerCase()+"-dot").className="dot "+state;
  const age=value&&Number.isFinite(value.ageMs)?Math.round(value.ageMs/1000)+"s ago":"No market events received";
- $(""+venue.toLowerCase()+"-meta").textContent=age;
+ const provider=value&&value.provider?" · "+value.provider:"";
+ $(""+venue.toLowerCase()+"-meta").textContent=age+provider;
 }
 function cell(row,value,cls){const td=document.createElement("td");if(cls)td.className=cls;td.textContent=value;row.appendChild(td)}function drawCandles(bars){
  const canvas=$("candle-chart"),empty=$("chart-empty"),ctx=canvas.getContext("2d");

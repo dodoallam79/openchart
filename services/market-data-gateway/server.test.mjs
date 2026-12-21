@@ -5,6 +5,8 @@ import net from "node:net";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import fs from "node:fs/promises";
+import os from "node:os";
 
 const serverPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "server.mjs");
 
@@ -20,12 +22,15 @@ async function freePort() {
 test("gateway rejects unauthenticated ingestion and serves normalized snapshots", async (t) => {
   const port = await freePort();
   const token = "test-only-secret";
-  const child = spawn(process.execPath, [serverPath], {
+  const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), "openchart-gateway-"));
+  const stateFile = path.join(stateDir, "market-state.json");
+  let child = spawn(process.execPath, [serverPath], {
     env: { ...process.env, OPENCHART_GATEWAY_HOST: "127.0.0.1",
-      OPENCHART_GATEWAY_PORT: String(port), OPENCHART_INGEST_TOKEN: token },
+      OPENCHART_GATEWAY_PORT: String(port), OPENCHART_INGEST_TOKEN: token,
+      OPENCHART_GATEWAY_STATE_FILE: stateFile },
     stdio: "ignore",
   });
-  t.after(() => child.kill("SIGTERM"));
+  t.after(async () => { if (child && child.exitCode === null) child.kill("SIGTERM"); await fs.rm(stateDir, { recursive: true, force: true }); });
 
   const base = `http://127.0.0.1:${port}`;
   let ready = false;
@@ -109,4 +114,30 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
     body: JSON.stringify({ ...events[0], symbol: "BAD", currency: "USD", sequence: 1 }),
   });
   assert.equal(wrongCurrency.status, 422, "UAE equity instrument reference data must be AED");
+
+  const persistedStatus = await (await fetch(base + "/v1/status")).json();
+  assert.equal(persistedStatus.persistence.state, "saved");
+
+  child.kill("SIGTERM");
+  await new Promise((resolve) => child.once("exit", resolve));
+  child = spawn(process.execPath, [serverPath], {
+    env: { ...process.env, OPENCHART_GATEWAY_HOST: "127.0.0.1",
+      OPENCHART_GATEWAY_PORT: String(port), OPENCHART_INGEST_TOKEN: token,
+      OPENCHART_GATEWAY_STATE_FILE: stateFile },
+    stdio: "ignore",
+  });
+  ready = false;
+  for (let i = 0; i < 40; i++) {
+    try {
+      const response = await fetch(base + "/health");
+      if (response.ok) { ready = true; break; }
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(ready, true, "gateway did not restart");
+  const restored = await (await fetch(base + "/v1/markets")).json();
+  assert.equal(restored.instruments.length, 1);
+  assert.equal(restored.quotes[0].ask, 10.02);
+  const restoredHistory = await (await fetch(base + "/v1/history?venue=DFM&symbol=TEST&timeframe=1d")).json();
+  assert.equal(restoredHistory.bars.length, 1, "OHLCV history survives process restart");
 });

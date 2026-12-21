@@ -188,8 +188,11 @@ function validateBase(event) {
     && validText(event.provider, 80)
     && Number.isSafeInteger(event.exchangeTimeMs) && event.exchangeTimeMs > 0
     && Number.isSafeInteger(event.receiveTimeMs) && event.receiveTimeMs > 0
+    && (event.providerTimeMs === undefined || (Number.isSafeInteger(event.providerTimeMs) && event.providerTimeMs > 0))
     && Number.isSafeInteger(event.sequence) && event.sequence >= 0
-    && (event.dataMode === undefined || DATA_MODES.includes(event.dataMode));
+    && (event.dataMode === undefined || DATA_MODES.includes(event.dataMode))
+    && (event.marketPhase === undefined || validText(event.marketPhase, 32))
+    && (event.status === undefined || validText(event.status, 32));
 }
 
 function eventKey(event) {

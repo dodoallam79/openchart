@@ -23,4 +23,4 @@ jobs:
       - name: Verify embedded terminal HTML matches sources
         run: |
           python3 tools/build_html.py
-          git diff --exit-code -- crates/server/src/assets/terminal.html docs/index.html
+          git diff --exit-code -- crates/server/src/assets/terminal.html docs/index.html docs/uae.html docs/uae-market-data.js

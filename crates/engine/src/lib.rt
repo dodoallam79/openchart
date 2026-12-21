@@ -1,0 +1,508 @@
+//! Fixed-point micro-dollar paper trading engine:
+//! - $100,000 starting equity, 10x leverage, 0.04% taker fee on entry & exit
+//! - Market, Limit, Stop, and Stop-Limit orders with SL/TP
+//! - Full & partial closes, editable SL/TP, maintenance-margin liquidation (biggest loss first)
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use openchart_types::{
+    AccountSnapshot, CloseReason, ClosedPosition, Fill, INITIAL_EQUITY_MICRO, Order, OrderKind,
+    OrderStatus, PRICE_SCALE, Position, Side, clamp_non_negative,
+};
+
+pub const DEFAULT_FEE_BPS: i64 = 4;
+pub const DEFAULT_LEVERAGE: i64 = 10;
+pub const HISTORY_LIMIT: usize = 500;
+pub const MAX_PENDING_ORDERS: usize = 200;
+pub const MAX_POSITIONS: usize = 200;
+pub const MAINTENANCE_DIVISOR: i64 = 2;
+
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum EngineError {
+    InvalidQuantity,
+    InvalidPrice,
+    InsufficientMargin,
+    OrderNotFound,
+    PositionNotFound,
+    LimitReached,
+}
+
+fn notional_micro(qty_micro: i64, price_micro: i64) -> i64 {
+    ((qty_micro as i128) * (price_micro as i128) / (PRICE_SCALE as i128)) as i64
+}
+
+fn fee_for(notional: i64, fee_bps: i64) -> i64 {
+    ((notional as i128) * (fee_bps as i128) / 10_000i128) as i64
+}
+
+fn margin_for(notional: i64, leverage: i64) -> i64 {
+    let lev = if leverage > 0 { leverage } else { 1 };
+    let m = notional / lev;
+    if m > 0 { m } else { 1 }
+}
+
+fn pnl_for(side: Side, qty_micro: i64, entry_micro: i64, mark_micro: i64) -> i64 {
+    let diff = match side {
+        Side::Long => mark_micro - entry_micro,
+        Side::Short => entry_micro - mark_micro,
+    };
+    ((qty_micro as i128) * (diff as i128) / (PRICE_SCALE as i128)) as i64
+}
+
+pub struct PaperEngine {
+    pub balance_micro: i64,
+    pub realized_pnl_micro: i64,
+    pub leverage: i64,
+    pub fee_bps: i64,
+    pub orders: Vec<Order>,
+    pub positions: Vec<Position>,
+    pub fills: Vec<Fill>,
+    pub closed: Vec<ClosedPosition>,
+    pub rejected_count: u64,
+    next_id: u64,
+}
+
+impl PaperEngine {
+    pub fn new() -> PaperEngine {
+        PaperEngine {
+            balance_micro: INITIAL_EQUITY_MICRO,
+            realized_pnl_micro: 0,
+            leverage: DEFAULT_LEVERAGE,
+            fee_bps: DEFAULT_FEE_BPS,
+            orders: Vec::new(),
+            positions: Vec::new(),
+            fills: Vec::new(),
+            closed: Vec::new(),
+            rejected_count: 0,
+            next_id: 1,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.balance_micro = INITIAL_EQUITY_MICRO;
+        self.realized_pnl_micro = 0;
+        self.orders.clear();
+        self.positions.clear();
+        self.fills.clear();
+        self.closed.clear();
+        self.rejected_count = 0;
+        self.next_id = 1;
+    }
+
+    fn alloc_id(&mut self) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+
+    pub fn used_margin_micro(&self) -> i64 {
+        let mut sum: i64 = 0;
+        let mut i: usize = 0;
+        while i < self.positions.len() {
+            sum += self.positions[i].margin_micro;
+            i += 1;
+        }
+        let mut j: usize = 0;
+        while j < self.orders.len() {
+            if self.orders[j].status == OrderStatus::Pending {
+                sum += self.orders[j].reserved_margin_micro;
+            }
+            j += 1;
+        }
+        sum
+    }
+
+    pub fn position_margin_micro(&self) -> i64 {
+        let mut sum: i64 = 0;
+        let mut i: usize = 0;
+        while i < self.positions.len() {
+            sum += self.positions[i].margin_micro;
+            i += 1;
+        }
+        sum
+    }
+
+    pub fn unrealized_pnl_micro(&self) -> i64 {
+        let mut sum: i64 = 0;
+        let mut i: usize = 0;
+        while i < self.positions.len() {
+            sum += self.positions[i].unrealized_pnl_micro;
+            i += 1;
+        }
+        sum
+    }
+
+    pub fn snapshot(&self) -> AccountSnapshot {
+        let unrealized = self.unrealized_pnl_micro();
+        let equity = self.balance_micro + unrealized;
+        let used = self.used_margin_micro();
+        let free = clamp_non_negative(equity - used);
+        AccountSnapshot {
+            balance_micro: self.balance_micro,
+            equity_micro: equity,
+            used_margin_micro: used,
+            free_margin_micro: free,
+            unrealized_pnl_micro: unrealized,
+            realized_pnl_micro: self.realized_pnl_micro,
+        }
+    }
+
+    pub fn submit_order(
+        &mut self,
+        symbol_id: u32,
+        side: Side,
+        kind: OrderKind,
+        qty_micro: i64,
+        limit_price_micro: i64,
+        stop_price_micro: i64,
+        sl_micro: i64,
+        tp_micro: i64,
+        market_price_micro: i64,
+        now_ms: u64,
+    ) -> Result<u64, EngineError> {
+        if qty_micro <= 0 { return Err(EngineError::InvalidQuantity); }
+        if market_price_micro <= 0 { return Err(EngineError::InvalidPrice); }
+
+        let ref_price = match kind {
+            OrderKind::Market => market_price_micro,
+            OrderKind::Limit => {
+                if limit_price_micro <= 0 { return Err(EngineError::InvalidPrice); }
+                limit_price_micro
+            }
+            OrderKind::Stop => {
+                if stop_price_micro <= 0 { return Err(EngineError::InvalidPrice); }
+                stop_price_micro
+            }
+            OrderKind::StopLimit => {
+                if stop_price_micro <= 0 || limit_price_micro <= 0 {
+                    return Err(EngineError::InvalidPrice);
+                }
+                limit_price_micro
+            }
+        };
+
+        let notional = notional_micro(qty_micro, ref_price);
+        let req_margin = margin_for(notional, self.leverage);
+        let est_fee = fee_for(notional, self.fee_bps);
+        let snap = self.snapshot();
+        if snap.free_margin_micro < req_margin + est_fee {
+            self.rejected_count += 1;
+            return Err(EngineError::InsufficientMargin);
+        }
+
+        if kind == OrderKind::Market {
+            if self.positions.len() >= MAX_POSITIONS { return Err(EngineError::LimitReached); }
+            let oid = self.alloc_id();
+            self.open_position(oid, symbol_id, side, qty_micro, market_price_micro, sl_micro, tp_micro, now_ms);
+            return Ok(oid);
+        }
+
+        let mut pending_count: usize = 0;
+        let mut i: usize = 0;
+        while i < self.orders.len() {
+            if self.orders[i].status == OrderStatus::Pending { pending_count += 1; }
+            i += 1;
+        }
+        if pending_count >= MAX_PENDING_ORDERS { return Err(EngineError::LimitReached); }
+
+        let oid = self.alloc_id();
+        self.orders.push(Order {
+            id: oid,
+            symbol_id,
+            side,
+            kind,
+            status: OrderStatus::Pending,
+            qty_micro,
+            limit_price_micro,
+            stop_price_micro,
+            sl_micro,
+            tp_micro,
+            reserved_margin_micro: req_margin,
+            triggered: false,
+            created_ms: now_ms,
+        });
+        Ok(oid)
+    }
+
+    fn open_position(
+        &mut self,
+        order_id: u64,
+        symbol_id: u32,
+        side: Side,
+        qty_micro: i64,
+        fill_price_micro: i64,
+        sl_micro: i64,
+        tp_micro: i64,
+        now_ms: u64,
+    ) {
+        let notional = notional_micro(qty_micro, fill_price_micro);
+        let fee = fee_for(notional, self.fee_bps);
+        let margin = margin_for(notional, self.leverage);
+        self.balance_micro -= fee;
+        self.realized_pnl_micro -= fee;
+
+        let fid = self.alloc_id();
+        if self.fills.len() >= HISTORY_LIMIT { self.fills.remove(0); }
+        self.fills.push(Fill {
+            id: fid,
+            order_id,
+            symbol_id,
+            side,
+            qty_micro,
+            price_micro: fill_price_micro,
+            fee_micro: fee,
+            time_ms: now_ms,
+        });
+
+        let pid = self.alloc_id();
+        self.positions.push(Position {
+            id: pid,
+            symbol_id,
+            side,
+            qty_micro,
+            entry_micro: fill_price_micro,
+            current_micro: fill_price_micro,
+            sl_micro,
+            tp_micro,
+            margin_micro: margin,
+            unrealized_pnl_micro: 0,
+            opened_ms: now_ms,
+        });
+    }
+
+    pub fn cancel_order(&mut self, order_id: u64) -> Result<(), EngineError> {
+        let mut i: usize = 0;
+        while i < self.orders.len() {
+            if self.orders[i].id == order_id && self.orders[i].status == OrderStatus::Pending {
+                self.orders[i].status = OrderStatus::Cancelled;
+                self.orders[i].reserved_margin_micro = 0;
+                return Ok(());
+            }
+            i += 1;
+        }
+        Err(EngineError::OrderNotFound)
+    }
+
+    pub fn update_sl_tp(&mut self, position_id: u64, sl_micro: i64, tp_micro: i64) -> Result<(), EngineError> {
+        let mut i: usize = 0;
+        while i < self.positions.len() {
+            if self.positions[i].id == position_id {
+                self.positions[i].sl_micro = sl_micro;
+                self.positions[i].tp_micro = tp_micro;
+                return Ok(());
+            }
+            i += 1;
+        }
+        Err(EngineError::PositionNotFound)
+    }
+
+    pub fn close_position(
+        &mut self,
+        position_id: u64,
+        close_qty_micro: i64,
+        exit_price_micro: i64,
+        reason: CloseReason,
+        now_ms: u64,
+    ) -> Result<ClosedPosition, EngineError> {
+        if exit_price_micro <= 0 { return Err(EngineError::InvalidPrice); }
+        let mut idx: Option<usize> = None;
+        let mut i: usize = 0;
+        while i < self.positions.len() {
+            if self.positions[i].id == position_id {
+                idx = Some(i);
+                break;
+            }
+            i += 1;
+        }
+        let pos_idx = match idx {
+            Some(k) => k,
+            None => return Err(EngineError::PositionNotFound),
+        };
+        let pos = self.positions[pos_idx];
+        let qty = if close_qty_micro <= 0 || close_qty_micro >= pos.qty_micro {
+            pos.qty_micro
+        } else {
+            close_qty_micro
+        };
+        let gross = pnl_for(pos.side, qty, pos.entry_micro, exit_price_micro);
+        let exit_notional = notional_micro(qty, exit_price_micro);
+        let fee = fee_for(exit_notional, self.fee_bps);
+        let net = gross - fee;
+        self.balance_micro += net;
+        self.realized_pnl_micro += net;
+
+        let fid = self.alloc_id();
+        if self.fills.len() >= HISTORY_LIMIT { self.fills.remove(0); }
+        self.fills.push(Fill {
+            id: fid,
+            order_id: 0,
+            symbol_id: pos.symbol_id,
+            side: match pos.side { Side::Long => Side::Short, Side::Short => Side::Long },
+            qty_micro: qty,
+            price_micro: exit_price_micro,
+            fee_micro: fee,
+            time_ms: now_ms,
+        });
+
+        if qty >= pos.qty_micro {
+            self.positions.remove(pos_idx);
+        } else {
+            let rem = pos.qty_micro - qty;
+            let rem_notional = notional_micro(rem, pos.entry_micro);
+            self.positions[pos_idx].qty_micro = rem;
+            self.positions[pos_idx].margin_micro = margin_for(rem_notional, self.leverage);
+            self.positions[pos_idx].unrealized_pnl_micro =
+                pnl_for(pos.side, rem, pos.entry_micro, exit_price_micro);
+        }
+
+        let cid = self.alloc_id();
+        let rec = ClosedPosition {
+            id: cid,
+            position_id: pos.id,
+            symbol_id: pos.symbol_id,
+            side: pos.side,
+            qty_micro: qty,
+            entry_micro: pos.entry_micro,
+            exit_micro: exit_price_micro,
+            fee_micro: fee,
+            realized_pnl_micro: net,
+            reason,
+            opened_ms: pos.opened_ms,
+            closed_ms: now_ms,
+        };
+        if self.closed.len() >= HISTORY_LIMIT { self.closed.remove(0); }
+        self.closed.push(rec);
+        Ok(rec)
+    }
+
+    /// Marks positions to market, triggers pending orders, executes SL/TP, and liquidates if needed.
+    pub fn on_tick(&mut self, symbol_id: u32, price_micro: i64, now_ms: u64) {
+        if price_micro <= 0 { return; }
+
+        // 1. Mark open positions on this symbol
+        let mut i: usize = 0;
+        while i < self.positions.len() {
+            if self.positions[i].symbol_id == symbol_id {
+                self.positions[i].current_micro = price_micro;
+                self.positions[i].unrealized_pnl_micro = pnl_for(
+                    self.positions[i].side,
+                    self.positions[i].qty_micro,
+                    self.positions[i].entry_micro,
+                    price_micro,
+                );
+            }
+            i += 1;
+        }
+
+        // 2. Evaluate pending orders
+        let mut oi: usize = 0;
+        while oi < self.orders.len() {
+            if self.orders[oi].symbol_id == symbol_id && self.orders[oi].status == OrderStatus::Pending {
+                let ord = self.orders[oi];
+                let mut fill_now = false;
+                let mut fill_price = price_micro;
+                match ord.kind {
+                    OrderKind::Limit => {
+                        let hit = match ord.side {
+                            Side::Long => price_micro <= ord.limit_price_micro,
+                            Side::Short => price_micro >= ord.limit_price_micro,
+                        };
+                        if hit { fill_now = true; fill_price = ord.limit_price_micro; }
+                    }
+                    OrderKind::Stop => {
+                        let hit = match ord.side {
+                            Side::Long => price_micro >= ord.stop_price_micro,
+                            Side::Short => price_micro <= ord.stop_price_micro,
+                        };
+                        if hit { fill_now = true; fill_price = price_micro; }
+                    }
+                    OrderKind::StopLimit => {
+                        if !ord.triggered {
+                            let stop_hit = match ord.side {
+                                Side::Long => price_micro >= ord.stop_price_micro,
+                                Side::Short => price_micro <= ord.stop_price_micro,
+                            };
+                            if stop_hit { self.orders[oi].triggered = true; }
+                        }
+                        if self.orders[oi].triggered {
+                            let lim_hit = match ord.side {
+                                Side::Long => price_micro <= ord.limit_price_micro,
+                                Side::Short => price_micro >= ord.limit_price_micro,
+                            };
+                            if lim_hit { fill_now = true; fill_price = ord.limit_price_micro; }
+                        }
+                    }
+                    OrderKind::Market => {}
+                }
+                if fill_now {
+                    let notional = notional_micro(ord.qty_micro, fill_price);
+                    let req = margin_for(notional, self.leverage);
+                    let fee = fee_for(notional, self.fee_bps);
+                    let free_plus_res = self.snapshot().free_margin_micro + ord.reserved_margin_micro;
+                    if free_plus_res >= req + fee && self.positions.len() < MAX_POSITIONS {
+                        self.orders[oi].status = OrderStatus::Filled;
+                        self.orders[oi].reserved_margin_micro = 0;
+                        self.open_position(
+                            ord.id, ord.symbol_id, ord.side, ord.qty_micro,
+                            fill_price, ord.sl_micro, ord.tp_micro, now_ms,
+                        );
+                    } else {
+                        self.orders[oi].status = OrderStatus::Rejected;
+                        self.orders[oi].reserved_margin_micro = 0;
+                        self.rejected_count += 1;
+                    }
+                }
+            }
+            oi += 1;
+        }
+
+        // 3. Check SL / TP triggers
+        let mut to_close: Vec<(u64, CloseReason)> = Vec::new();
+        let mut pi: usize = 0;
+        while pi < self.positions.len() {
+            let p = self.positions[pi];
+            if p.symbol_id == symbol_id {
+                let sl_hit = p.sl_micro > 0 && match p.side {
+                    Side::Long => price_micro <= p.sl_micro,
+                    Side::Short => price_micro >= p.sl_micro,
+                };
+                let tp_hit = p.tp_micro > 0 && match p.side {
+                    Side::Long => price_micro >= p.tp_micro,
+                    Side::Short => price_micro <= p.tp_micro,
+                };
+                if sl_hit { to_close.push((p.id, CloseReason::StopLoss)); }
+                else if tp_hit { to_close.push((p.id, CloseReason::TakeProfit)); }
+            }
+            pi += 1;
+        }
+        let mut ci: usize = 0;
+        while ci < to_close.len() {
+            let (pid, reason) = to_close[ci];
+            let _ = self.close_position(pid, 0, price_micro, reason, now_ms);
+            ci += 1;
+        }
+
+        // 4. Maintenance margin liquidation (biggest loss first)
+        loop {
+            let pos_margin = self.position_margin_micro();
+            if pos_margin <= 0 || self.positions.len() == 0 { break; }
+            let maint = pos_margin / MAINTENANCE_DIVISOR;
+            let equity = self.balance_micro + self.unrealized_pnl_micro();
+            if equity >= maint { break; }
+            let mut worst_idx: usize = 0;
+            let mut worst_pnl = self.positions[0].unrealized_pnl_micro;
+            let mut k: usize = 1;
+            while k < self.positions.len() {
+                if self.positions[k].unrealized_pnl_micro < worst_pnl {
+                    worst_pnl = self.positions[k].unrealized_pnl_micro;
+                    worst_idx = k;
+                }
+                k += 1;
+            }
+            let pid = self.positions[worst_idx].id;
+            let px = self.positions[worst_idx].current_micro;
+            let _ = self.close_position(pid, 0, px, CloseReason::Liquidation, now_ms);
+        }
+    }
+}

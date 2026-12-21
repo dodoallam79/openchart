@@ -1,0 +1,160 @@
+//! Drawing geometry, Fibonacci projections, and line-crossing price alerts with cooldown.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+/// Minimum seconds between repeated triggers on the same alert line.
+pub const ALERT_COOLDOWN_SEC: u64 = 30;
+
+#[derive(Copy, Clone)]
+pub struct Point2D {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum DrawingKind {
+    Horizontal,
+    Trendline,
+    Ray,
+    Extended,
+    Channel,
+    FibRetracement,
+    FibExtension,
+}
+
+#[derive(Clone)]
+pub struct AlertLine {
+    pub id: u64,
+    pub symbol_id: u32,
+    pub kind: DrawingKind,
+    pub time1: u64,
+    pub price1: f64,
+    pub time2: u64,
+    pub price2: f64,
+    pub enabled: bool,
+    pub last_fired_sec: u64,
+    pub note: String,
+}
+
+#[derive(Copy, Clone)]
+pub struct AlertTrigger {
+    pub alert_id: u64,
+    pub symbol_id: u32,
+    pub line_price: f64,
+    pub market_price: f64,
+    pub time_sec: u64,
+}
+
+/// Evaluates the line's price at `time_sec`, returning `None` outside a segment or ray's span.
+pub fn line_price_at(alert: &AlertLine, time_sec: u64) -> Option<f64> {
+    match alert.kind {
+        DrawingKind::Horizontal => Some(alert.price1),
+        DrawingKind::Trendline => {
+            let t_min = if alert.time1 <= alert.time2 { alert.time1 } else { alert.time2 };
+            let t_max = if alert.time1 <= alert.time2 { alert.time2 } else { alert.time1 };
+            if time_sec < t_min || time_sec > t_max || alert.time1 == alert.time2 {
+                return None;
+            }
+            let frac = ((time_sec as f64) - (alert.time1 as f64))
+                / ((alert.time2 as f64) - (alert.time1 as f64));
+            Some(alert.price1 + frac * (alert.price2 - alert.price1))
+        }
+        DrawingKind::Ray => {
+            if alert.time1 == alert.time2 { return None; }
+            if alert.time2 > alert.time1 && time_sec < alert.time1 { return None; }
+            if alert.time2 < alert.time1 && time_sec > alert.time1 { return None; }
+            let frac = ((time_sec as f64) - (alert.time1 as f64))
+                / ((alert.time2 as f64) - (alert.time1 as f64));
+            Some(alert.price1 + frac * (alert.price2 - alert.price1))
+        }
+        DrawingKind::Extended | DrawingKind::Channel | DrawingKind::FibRetracement | DrawingKind::FibExtension => {
+            if alert.time1 == alert.time2 { return Some(alert.price1); }
+            let frac = ((time_sec as f64) - (alert.time1 as f64))
+                / ((alert.time2 as f64) - (alert.time1 as f64));
+            Some(alert.price1 + frac * (alert.price2 - alert.price1))
+        }
+    }
+}
+
+/// Checks all alerts for `symbol_id` against the price transition `prev_price -> cur_price`.
+pub fn evaluate_line_alerts(
+    alerts: &mut [AlertLine],
+    symbol_id: u32,
+    prev_price: f64,
+    cur_price: f64,
+    now_sec: u64,
+) -> Vec<AlertTrigger> {
+    let mut fired: Vec<AlertTrigger> = Vec::new();
+    let mut i: usize = 0;
+    while i < alerts.len() {
+        let a = &mut alerts[i];
+        if a.enabled && a.symbol_id == symbol_id {
+            let cooled = a.last_fired_sec == 0 || now_sec >= a.last_fired_sec + ALERT_COOLDOWN_SEC;
+            if cooled {
+                if let Some(level) = line_price_at(a, now_sec) {
+                    let crossed_up = prev_price < level && cur_price >= level;
+                    let crossed_dn = prev_price > level && cur_price <= level;
+                    if crossed_up || crossed_dn {
+                        a.last_fired_sec = now_sec;
+                        fired.push(AlertTrigger {
+                            alert_id: a.id,
+                            symbol_id,
+                            line_price: level,
+                            market_price: cur_price,
+                            time_sec: now_sec,
+                        });
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    fired
+}
+
+/// Shortest Euclidean distance from point `p` to segment `a -> b`.
+pub fn point_to_segment_distance(p: Point2D, a: Point2D, b: Point2D) -> f64 {
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let len_sq = dx * dx + dy * dy;
+    if len_sq <= 1e-12 {
+        let ex = p.x - a.x;
+        let ey = p.y - a.y;
+        return (ex * ex + ey * ey).sqrt();
+    }
+    let mut t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len_sq;
+    if t < 0.0 { t = 0.0; }
+    if t > 1.0 { t = 1.0; }
+    let proj_x = a.x + t * dx;
+    let proj_y = a.y + t * dy;
+    let ex = p.x - proj_x;
+    let ey = p.y - proj_y;
+    (ex * ex + ey * ey).sqrt()
+}
+
+/// Standard Fibonacci retracement prices between `high_price` and `low_price`.
+pub fn fib_retracement_levels(high_price: f64, low_price: f64) -> Vec<f64> {
+    let ratios = [0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0];
+    let diff = high_price - low_price;
+    let mut out: Vec<f64> = Vec::with_capacity(ratios.len());
+    let mut i: usize = 0;
+    while i < ratios.len() {
+        out.push(high_price - diff * ratios[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Standard Fibonacci extension prices projected from `start_price -> end_price`.
+pub fn fib_extension_levels(start_price: f64, end_price: f64) -> Vec<f64> {
+    let ratios = [0.0, 0.618, 1.0, 1.272, 1.618, 2.0, 2.618];
+    let diff = end_price - start_price;
+    let mut out: Vec<f64> = Vec::with_capacity(ratios.len());
+    let mut i: usize = 0;
+    while i < ratios.len() {
+        out.push(start_price + diff * ratios[i]);
+        i += 1;
+    }
+    out
+}

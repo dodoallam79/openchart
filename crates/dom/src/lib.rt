@@ -1,0 +1,85 @@
+//! 20-level Depth of Market (DOM): L2 bid/ask ladder with cumulative depth, spread,
+//! and order-book imbalance gauge.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+/// Default L2 ladder depth per side (20 bid levels + 20 ask levels).
+pub const DEFAULT_DOM_LEVELS: usize = 20;
+
+#[derive(Copy, Clone)]
+pub struct BookLevel {
+    pub price_micro: i64,
+    pub size_micro: i64,
+    pub cumulative_micro: i64,
+}
+
+pub struct OrderBook {
+    pub symbol_id: u32,
+    pub bids: Vec<BookLevel>,
+    pub asks: Vec<BookLevel>,
+}
+
+fn synthetic_size(level_idx: usize, seed: u64) -> i64 {
+    let mut x = seed ^ ((level_idx as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    x ^= x >> 31;
+    x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x ^= x >> 29;
+    let base = ((level_idx as i64) + 1) * 110_000;
+    base + ((x % 950_000) as i64)
+}
+
+impl OrderBook {
+    /// Generates a deterministic `levels`-deep L2 order book centered on `mid_micro`.
+    pub fn synthetic_from_mid(symbol_id: u32, mid_micro: i64, tick_micro: i64, levels: usize) -> OrderBook {
+        let tick = if tick_micro > 0 { tick_micro } else { 1 };
+        let half = if tick >= 2 { tick / 2 } else { 1 };
+        let mid = (mid_micro / tick) * tick;
+        let seed_bid = (symbol_id as u64).wrapping_mul(0x517C_C1B7_2722_0A95) ^ (mid as u64);
+        let seed_ask = seed_bid.wrapping_mul(0x94D0_49BB_1331_11EB) ^ 0xA5A5_5A5A;
+
+        let mut bids: Vec<BookLevel> = Vec::with_capacity(levels);
+        let mut asks: Vec<BookLevel> = Vec::with_capacity(levels);
+        let mut cum_bid: i64 = 0;
+        let mut cum_ask: i64 = 0;
+        let mut i: usize = 0;
+        while i < levels {
+            let step = (i as i64) * tick;
+            let bp = mid - half - step;
+            let ap = mid + half + step;
+            let bs = synthetic_size(i, seed_bid);
+            let asz = synthetic_size(i, seed_ask);
+            cum_bid += bs;
+            cum_ask += asz;
+            bids.push(BookLevel { price_micro: bp, size_micro: bs, cumulative_micro: cum_bid });
+            asks.push(BookLevel { price_micro: ap, size_micro: asz, cumulative_micro: cum_ask });
+            i += 1;
+        }
+        OrderBook { symbol_id, bids, asks }
+    }
+
+    pub fn best_bid_micro(&self) -> Option<i64> {
+        if self.bids.len() == 0 { None } else { Some(self.bids[0].price_micro) }
+    }
+
+    pub fn best_ask_micro(&self) -> Option<i64> {
+        if self.asks.len() == 0 { None } else { Some(self.asks[0].price_micro) }
+    }
+
+    pub fn spread_micro(&self) -> i64 {
+        match (self.best_bid_micro(), self.best_ask_micro()) {
+            (Some(b), Some(a)) => if a > b { a - b } else { 0 },
+            _ => 0,
+        }
+    }
+
+    /// Order-book imbalance in [-1.0, 1.0]: positive means bid-heavy, negative ask-heavy.
+    pub fn imbalance(&self) -> f64 {
+        let nb = self.bids.len();
+        let na = self.asks.len();
+        let total_bid = if nb == 0 { 0.0 } else { self.bids[nb - 1].cumulative_micro as f64 };
+        let total_ask = if na == 0 { 0.0 } else { self.asks[na - 1].cumulative_micro as f64 };
+        let denom = total_bid + total_ask;
+        if denom <= 0.0 { 0.0 } else { (total_bid - total_ask) / denom }
+    }
+}

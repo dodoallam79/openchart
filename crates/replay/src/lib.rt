@@ -1,0 +1,115 @@
+//! Bar replay controller: play, pause, step, seek, and 1x/2x/5x/10x speeds with strict
+//! bounds clamping so the cursor never leaves available history.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum ReplayState {
+    Off,
+    Paused,
+    Playing,
+}
+
+impl ReplayState {
+    pub fn label(self) -> &'static str {
+        match self {
+            ReplayState::Off => "off",
+            ReplayState::Paused => "paused",
+            ReplayState::Playing => "playing",
+        }
+    }
+}
+
+pub struct ReplayController {
+    pub symbol_id: u32,
+    pub state: ReplayState,
+    pub cursor: usize,
+    pub speed: u32,
+    pub len: usize,
+}
+
+fn sanitize_speed(speed: u32) -> u32 {
+    match speed {
+        1 | 2 | 5 | 10 => speed,
+        _ => 1,
+    }
+}
+
+impl ReplayController {
+    pub fn new(symbol_id: u32, len: usize) -> ReplayController {
+        ReplayController {
+            symbol_id,
+            state: ReplayState::Off,
+            cursor: if len > 0 { len - 1 } else { 0 },
+            speed: 1,
+            len,
+        }
+    }
+
+    pub fn start(&mut self, cursor: usize, len: usize) {
+        self.len = len;
+        self.cursor = if len == 0 { 0 } else if cursor >= len { len - 1 } else { cursor };
+        self.state = ReplayState::Paused;
+    }
+
+    pub fn play(&mut self) {
+        if self.state != ReplayState::Off {
+            self.state = ReplayState::Playing;
+        }
+    }
+
+    pub fn pause(&mut self) {
+        if self.state == ReplayState::Playing {
+            self.state = ReplayState::Paused;
+        }
+    }
+
+    pub fn stop(&mut self) {
+        self.state = ReplayState::Off;
+        self.cursor = if self.len > 0 { self.len - 1 } else { 0 };
+    }
+
+    pub fn set_speed(&mut self, speed: u32) {
+        self.speed = sanitize_speed(speed);
+    }
+
+    pub fn seek(&mut self, index: usize) {
+        if self.len == 0 {
+            self.cursor = 0;
+            return;
+        }
+        self.cursor = if index >= self.len { self.len - 1 } else { index };
+    }
+
+    pub fn step(&mut self, bars: usize) -> usize {
+        if self.state == ReplayState::Off || self.len == 0 {
+            return self.cursor;
+        }
+        let next = self.cursor + bars;
+        if next + 1 >= self.len {
+            self.cursor = self.len - 1;
+            self.state = ReplayState::Paused;
+        } else {
+            self.cursor = next;
+        }
+        self.cursor
+    }
+
+    pub fn advance_tick(&mut self) -> usize {
+        if self.state == ReplayState::Playing {
+            self.step(self.speed as usize)
+        } else {
+            self.cursor
+        }
+    }
+
+    pub fn sync_len(&mut self, len: usize) {
+        self.len = len;
+        if len == 0 {
+            self.cursor = 0;
+        } else if self.cursor >= len {
+            self.cursor = len - 1;
+        }
+    }
+}

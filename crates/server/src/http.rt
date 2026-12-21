@@ -1,0 +1,118 @@
+//! Minimal HTTP/1.1 request parser and response writer for OpenChart.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+
+pub struct HttpRequest {
+    pub method: String,
+    pub path: String,
+    pub query: String,
+    pub host: String,
+    pub origin: String,
+    pub sec_fetch_site: String,
+    pub x_openchart: String,
+    pub authorization: String,
+    pub body: String,
+}
+
+pub fn read_request(stream: &mut TcpStream) -> Option<HttpRequest> {
+    let mut buf = [0u8; 16384];
+    let n = match stream.read(&mut buf) {
+        Ok(k) if k > 0 => k,
+        _ => return None,
+    };
+    let raw = String::from_utf8_lossy(&buf[..n]).to_string();
+    let mut split = raw.split("
+
+");
+    let head = match split.next() {
+        Some(h) => h,
+        None => return None,
+    };
+    let body = match split.next() {
+        Some(b) => String::from(b),
+        None => String::new(),
+    };
+    let mut lines = head.lines();
+    let req_line = match lines.next() {
+        Some(l) => l,
+        None => return None,
+    };
+    let mut parts = req_line.split_whitespace();
+    let method = String::from(parts.next().unwrap_or("GET"));
+    let target = parts.next().unwrap_or("/");
+    let (path, query) = match target.find('?') {
+        Some(idx) => (String::from(&target[..idx]), String::from(&target[idx + 1..])),
+        None => (String::from(target), String::new()),
+    };
+
+    let mut host = String::new();
+    let mut origin = String::new();
+    let mut sec_fetch_site = String::new();
+    let mut x_openchart = String::new();
+    let mut authorization = String::new();
+
+    for line in lines {
+        if let Some(colon) = line.find(':') {
+            let k = line[..colon].trim().to_ascii_lowercase();
+            let v = line[colon + 1..].trim();
+            if k == "host" { host = String::from(v); }
+            else if k == "origin" { origin = String::from(v); }
+            else if k == "sec-fetch-site" { sec_fetch_site = String::from(v); }
+            else if k == "x-openchart" { x_openchart = String::from(v); }
+            else if k == "authorization" { authorization = String::from(v); }
+        }
+    }
+
+    Some(HttpRequest {
+        method,
+        path,
+        query,
+        host,
+        origin,
+        sec_fetch_site,
+        x_openchart,
+        authorization,
+        body,
+    })
+}
+
+pub fn query_param(query: &str, key: &str) -> Option<String> {
+    for pair in query.split('&') {
+        if let Some(eq) = pair.find('=') {
+            if &pair[..eq] == key {
+                return Some(String::from(&pair[eq + 1..]));
+            }
+        }
+    }
+    None
+}
+
+pub fn is_local_host(host: &str) -> bool {
+    let bare = match host.find(':') {
+        Some(i) => &host[..i],
+        None => host,
+    };
+    bare == "localhost" || bare == "127.0.0.1" || bare == "0.0.0.0" || bare == "[::1]"
+}
+
+pub fn write_response(stream: &mut TcpStream, status: &str, content_type: &str, body: &str) {
+    let header = format!(
+        "HTTP/1.1 {}
+Content-Type: {}
+Content-Length: {}
+Cache-Control: no-store
+X-Content-Type-Options: nosniff
+Connection: close
+
+",
+        status,
+        content_type,
+        body.len()
+    );
+    let _ = stream.write_all(header.as_bytes());
+    let _ = stream.write_all(body.as_bytes());
+}

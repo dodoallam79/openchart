@@ -1,0 +1,6 @@
+bazel-*
+build/
+user.bazelrc
+.DS_Store
+__pycache__/
+*.pyc

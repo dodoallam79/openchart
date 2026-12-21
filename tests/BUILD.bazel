@@ -1,0 +1,22 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "conformance",
+    deps = [
+        "@rattle//library/std",
+        "//crates/types:openchart_types",
+        "//crates/series:openchart_series",
+        "//crates/indicators:openchart_indicators",
+        "//crates/geometry:openchart_geometry",
+        "//crates/dom:openchart_dom",
+        "//crates/engine:openchart_engine",
+        "//crates/replay:openchart_replay",
+        "//crates/adapters:openchart_adapters",
+    ],
+)
+
+rattle_test(
+    name = "conformance_test",
+    size = "small",
+    crate = ":conformance",
+)

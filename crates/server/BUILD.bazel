@@ -1,0 +1,19 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# OpenChart server: one static x86-64 Linux binary that embeds the zero-dependency
+# HTML5 Canvas terminal UI (src/assets/terminal.html) via include_str!.
+rattle_binary(
+    name = "openchart",
+    o3 = True,
+    deps = [
+        "@rattle//library/std",
+        "//crates/types:openchart_types",
+        "//crates/series:openchart_series",
+        "//crates/indicators:openchart_indicators",
+        "//crates/geometry:openchart_geometry",
+        "//crates/dom:openchart_dom",
+        "//crates/engine:openchart_engine",
+        "//crates/replay:openchart_replay",
+        "//crates/adapters:openchart_adapters",
+    ],
+)

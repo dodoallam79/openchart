@@ -1,0 +1,322 @@
+//! OpenChart native server: serves the embedded terminal UI and JSON/SSE API from a single
+//! static x86-64 Linux binary with zero external dependencies.
+//!
+//! Security defaults: binds 127.0.0.1:8080, rejects DNS-rebinding Host headers unless
+//! OPENCHART_TOKEN is configured, and enforces same-origin + X-OpenChart header on POSTs.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+mod http;
+mod json;
+
+use std::env;
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use openchart_adapters::{MarketDataProvider, SeedProvider};
+use openchart_dom::{DEFAULT_DOM_LEVELS, OrderBook};
+use openchart_engine::PaperEngine;
+use openchart_geometry::{AlertLine, evaluate_line_alerts};
+use openchart_indicators::{
+    atr, bollinger_bands, cvd, ema, ichimoku, macd, rsi, sma, stochastic, supertrend, vwap, wma,
+};
+use openchart_replay::ReplayController;
+use openchart_series::{CandleSeries, resample, tail};
+use openchart_types::{Candle, Instrument, OrderKind, PRICE_SCALE, Side, Timeframe};
+
+const TERMINAL_HTML: &str = include_str!("assets/terminal.html");
+
+const HISTORY_MINUTES: usize = 30 * 1_440;
+const DAILY_DAYS: usize = 700;
+const TICK_MS: u64 = 500;
+
+struct Market {
+    instrument: Instrument,
+    minutes: CandleSeries,
+    daily_old: Vec<Candle>,
+    last_price: f64,
+    replay: ReplayController,
+}
+
+struct AppState {
+    provider: SeedProvider,
+    markets: Vec<Market>,
+    engine: PaperEngine,
+    alerts: Vec<AlertLine>,
+}
+
+fn now_ms() -> u64 {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(d) => d.as_secs() * 1000 + (d.subsec_millis() as u64),
+        Err(_) => 0,
+    }
+}
+
+fn parse_timeframe(s: &str) -> Timeframe {
+    match s {
+        "1m" => Timeframe::M1,
+        "3m" => Timeframe::M3,
+        "5m" => Timeframe::M5,
+        "15m" => Timeframe::M15,
+        "30m" => Timeframe::M30,
+        "1h" => Timeframe::H1,
+        "2h" => Timeframe::H2,
+        "4h" => Timeframe::H4,
+        "1d" => Timeframe::D1,
+        "1w" => Timeframe::W1,
+        _ => Timeframe::M15,
+    }
+}
+
+fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>, token: String) {
+    let req = match http::read_request(&mut stream) {
+        Some(r) => r,
+        None => return,
+    };
+
+    if token.len() == 0 && !http::is_local_host(&req.host) {
+        http::write_response(&mut stream, "403 Forbidden", "application/json", "{"error":"forbidden_host"}");
+        return;
+    }
+    if token.len() > 0 {
+        let expected = format!("Bearer {}", token);
+        if req.authorization != expected {
+            http::write_response(&mut stream, "401 Unauthorized", "application/json", "{"error":"unauthorized"}");
+            return;
+        }
+    }
+    if req.method == "POST" && req.x_openchart != "1" {
+        http::write_response(&mut stream, "403 Forbidden", "application/json", "{"error":"missing_csrf_header"}");
+        return;
+    }
+
+    if req.path == "/" || req.path == "/index.html" {
+        http::write_response(&mut stream, "200 OK", "text/html; charset=utf-8", TERMINAL_HTML);
+        return;
+    }
+    if req.path == "/api/health" {
+        http::write_response(&mut stream, "200 OK", "application/json", "{"status":"ok","name":"OpenChart"}");
+        return;
+    }
+
+    let mut st = state.lock().unwrap();
+
+    if req.path == "/api/markets" {
+        let mut out = String::from("[");
+        let mut i: usize = 0;
+        while i < st.markets.len() {
+            if i > 0 { out.push(','); }
+            let m = &st.markets[i];
+            out.push_str(&json::instrument_json(&m.instrument, m.last_price, m.minutes.change_24h_pct()));
+            i += 1;
+        }
+        out.push(']');
+        http::write_response(&mut stream, "200 OK", "application/json", &out);
+        return;
+    }
+
+    if req.path == "/api/candles" {
+        let sym_id: u32 = http::query_param(&req.query, "symbol").and_then(|s| s.parse().ok()).unwrap_or(1);
+        let tf = parse_timeframe(&http::query_param(&req.query, "tf").unwrap_or_else(|| String::from("15m")));
+        let limit: usize = http::query_param(&req.query, "limit").and_then(|s| s.parse().ok()).unwrap_or(300);
+        let mut idx: usize = 0;
+        let mut found = false;
+        while idx < st.markets.len() {
+            if st.markets[idx].instrument.id == sym_id { found = true; break; }
+            idx += 1;
+        }
+        if !found {
+            http::write_response(&mut stream, "404 Not Found", "application/json", "{"error":"unknown_symbol"}");
+            return;
+        }
+        let resampled = resample(&st.markets[idx].minutes.bars, tf);
+        let sliced = tail(&resampled, limit);
+        http::write_response(&mut stream, "200 OK", "application/json", &json::candles_json(&sliced));
+        return;
+    }
+
+    if req.path == "/api/indicators" {
+        let sym_id: u32 = http::query_param(&req.query, "symbol").and_then(|s| s.parse().ok()).unwrap_or(1);
+        let tf = parse_timeframe(&http::query_param(&req.query, "tf").unwrap_or_else(|| String::from("15m")));
+        let kind = http::query_param(&req.query, "kind").unwrap_or_else(|| String::from("ema"));
+        let period: usize = http::query_param(&req.query, "period").and_then(|s| s.parse().ok()).unwrap_or(20);
+        let mut idx: usize = 0;
+        while idx < st.markets.len() && st.markets[idx].instrument.id != sym_id { idx += 1; }
+        if idx >= st.markets.len() {
+            http::write_response(&mut stream, "404 Not Found", "application/json", "{"error":"unknown_symbol"}");
+            return;
+        }
+        let bars = tail(&resample(&st.markets[idx].minutes.bars, tf), 400);
+        let body = match kind.as_str() {
+            "sma" => json::points_json(&sma(&bars, period)),
+            "ema" => json::points_json(&ema(&bars, period)),
+            "wma" => json::points_json(&wma(&bars, period)),
+            "vwap" => json::points_json(&vwap(&bars)),
+            "rsi" => json::points_json(&rsi(&bars, period)),
+            "atr" => json::points_json(&atr(&bars, period)),
+            "cvd" => json::points_json(&cvd(&bars)),
+            "bb" => {
+                let bb = bollinger_bands(&bars, period, 2.0);
+                format!("{{"upper":{},"middle":{},"lower":{}}}", json::points_json(&bb.upper), json::points_json(&bb.middle), json::points_json(&bb.lower))
+            }
+            "macd" => {
+                let m = macd(&bars, 12, 26, 9);
+                format!("{{"macd":{},"signal":{},"histogram":{}}}", json::points_json(&m.macd), json::points_json(&m.signal), json::points_json(&m.histogram))
+            }
+            "stoch" => {
+                let s = stochastic(&bars, 14, 3);
+                format!("{{"k":{},"d":{}}}", json::points_json(&s.k), json::points_json(&s.d))
+            }
+            "supertrend" => {
+                let pts = supertrend(&bars, 10, 3.0);
+                let mut o = String::from("[");
+                let mut k: usize = 0;
+                while k < pts.len() {
+                    if k > 0 { o.push(','); }
+                    o.push_str(&format!("{{"time":{},"value":{:.6},"dir":{}}}", pts[k].time, pts[k].value, pts[k].direction));
+                    k += 1;
+                }
+                o.push(']');
+                o
+            }
+            "ichimoku" => {
+                let ic = ichimoku(&bars, 9, 26, 52);
+                format!(
+                    "{{"tenkan":{},"kijun":{},"senkou_a":{},"senkou_b":{}}}",
+                    json::points_json(&ic.tenkan), json::points_json(&ic.kijun),
+                    json::points_json(&ic.senkou_a), json::points_json(&ic.senkou_b)
+                )
+            }
+            _ => String::from("[]"),
+        };
+        http::write_response(&mut stream, "200 OK", "application/json", &body);
+        return;
+    }
+
+    if req.path == "/api/dom" {
+        let sym_id: u32 = http::query_param(&req.query, "symbol").and_then(|s| s.parse().ok()).unwrap_or(1);
+        let mut idx: usize = 0;
+        while idx < st.markets.len() && st.markets[idx].instrument.id != sym_id { idx += 1; }
+        if idx >= st.markets.len() {
+            http::write_response(&mut stream, "404 Not Found", "application/json", "{"error":"unknown_symbol"}");
+            return;
+        }
+        let m = &st.markets[idx];
+        let mid_micro = (m.last_price * (PRICE_SCALE as f64)) as i64;
+        let book = OrderBook::synthetic_from_mid(sym_id, mid_micro, m.instrument.tick_size_micro, DEFAULT_DOM_LEVELS);
+        http::write_response(&mut stream, "200 OK", "application/json", &json::dom_json(&book));
+        return;
+    }
+
+    if req.path == "/api/account" {
+        let snap = st.engine.snapshot();
+        http::write_response(&mut stream, "200 OK", "application/json", &json::account_json(&snap, &st.engine.positions));
+        return;
+    }
+
+    if req.path == "/api/reset" && req.method == "POST" {
+        st.engine.reset();
+        http::write_response(&mut stream, "200 OK", "application/json", "{"ok":true}");
+        return;
+    }
+
+    if req.path == "/api/orders" && req.method == "POST" {
+        let sym_id: u32 = http::query_param(&req.query, "symbol").and_then(|s| s.parse().ok()).unwrap_or(1);
+        let side = if http::query_param(&req.query, "side").unwrap_or_default() == "short" { Side::Short } else { Side::Long };
+        let qty: i64 = http::query_param(&req.query, "qty_micro").and_then(|s| s.parse().ok()).unwrap_or(100_000);
+        let mut px: i64 = 0;
+        let mut i: usize = 0;
+        while i < st.markets.len() {
+            if st.markets[i].instrument.id == sym_id {
+                px = (st.markets[i].last_price * (PRICE_SCALE as f64)) as i64;
+                break;
+            }
+            i += 1;
+        }
+        match st.engine.submit_order(sym_id, side, OrderKind::Market, qty, 0, 0, 0, 0, px, now_ms()) {
+            Ok(id) => http::write_response(&mut stream, "200 OK", "application/json", &format!("{{"order_id":{}}}", id)),
+            Err(_) => http::write_response(&mut stream, "400 Bad Request", "application/json", "{"error":"order_rejected"}"),
+        }
+        return;
+    }
+
+    http::write_response(&mut stream, "404 Not Found", "application/json", "{"error":"not_found"}");
+}
+
+fn main() {
+    let host = env::var("OPENCHART_HOST").unwrap_or_else(|_| String::from("127.0.0.1"));
+    let port = env::var("OPENCHART_PORT").unwrap_or_else(|_| String::from("8080"));
+    let token = env::var("OPENCHART_TOKEN").unwrap_or_else(|_| String::new());
+    let bind_addr = format!("{}:{}", host, port);
+
+    let provider = SeedProvider::new();
+    let now_sec = now_ms() / 1000;
+    let instruments = provider.instruments();
+    let mut markets: Vec<Market> = Vec::with_capacity(instruments.len());
+    let mut i: usize = 0;
+    while i < instruments.len() {
+        let inst = instruments[i].clone();
+        let mins = provider.minute_history(inst.id, HISTORY_MINUTES, now_sec);
+        let first_t = if mins.len() > 0 { mins[0].time } else { now_sec };
+        let first_p = if mins.len() > 0 { mins[0].open } else { 100.0 };
+        let last_p = if mins.len() > 0 { mins[mins.len() - 1].close } else { 100.0 };
+        let daily_old = provider.daily_history(inst.id, DAILY_DAYS, first_t, first_p);
+        let replay = ReplayController::new(inst.id, mins.len());
+        markets.push(Market {
+            instrument: inst,
+            minutes: CandleSeries::from_bars(instruments[i].id, Timeframe::M1, mins),
+            daily_old,
+            last_price: last_p,
+            replay,
+        });
+        i += 1;
+    }
+
+    let state = Arc::new(Mutex::new(AppState {
+        provider,
+        markets,
+        engine: PaperEngine::new(),
+        alerts: Vec::new(),
+    }));
+
+    // Background market ticker thread (2 Hz)
+    let tick_state = Arc::clone(&state);
+    let _ = thread::spawn(move || {
+        loop {
+            thread::sleep(Duration::from_millis(TICK_MS));
+            let t_ms = now_ms();
+            let t_sec = t_ms / 1000;
+            let mut st = tick_state.lock().unwrap();
+            let count = st.markets.len();
+            let mut m_idx: usize = 0;
+            while m_idx < count {
+                let sym_id = st.markets[m_idx].instrument.id;
+                let prev = st.markets[m_idx].last_price;
+                let next = st.provider.next_price(sym_id, prev);
+                let vol = st.provider.next_tick_volume(sym_id);
+                st.markets[m_idx].last_price = next;
+                st.markets[m_idx].minutes.ingest_tick(t_sec, next, vol, HISTORY_MINUTES);
+                let mlen = st.markets[m_idx].minutes.len();
+                st.markets[m_idx].replay.sync_len(mlen);
+                st.markets[m_idx].replay.advance_tick();
+                let next_micro = (next * (PRICE_SCALE as f64)) as i64;
+                st.engine.on_tick(sym_id, next_micro, t_ms);
+                let _ = evaluate_line_alerts(&mut st.alerts, sym_id, prev, next, t_sec);
+                m_idx += 1;
+            }
+        }
+    });
+
+    let listener = TcpListener::bind(&bind_addr).expect("failed to bind OpenChart listener");
+    println!("OpenChart listening on http://{}", bind_addr);
+    for incoming in listener.incoming() {
+        if let Ok(stream) = incoming {
+            let st_clone = Arc::clone(&state);
+            let tok_clone = token.clone();
+            let _ = thread::spawn(move || handle_client(stream, st_clone, tok_clone));
+        }
+    }
+}

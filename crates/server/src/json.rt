@@ -1,0 +1,94 @@
+//! Zero-dependency JSON serializer helpers for OpenChart's HTTP API.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use openchart_dom::OrderBook;
+use openchart_indicators::IndicatorPoint;
+use openchart_types::{AccountSnapshot, Candle, Instrument, Position, Side};
+
+pub fn side_str(side: Side) -> &'static str {
+    match side {
+        Side::Long => "long",
+        Side::Short => "short",
+    }
+}
+
+pub fn instrument_json(inst: &Instrument, last_price: f64, change_24h: f64) -> String {
+    format!(
+        "{{"id":{},"symbol":"{}","base":"{}","quote":"{}","tick_size_micro":{},"max_leverage":{},"last":{:.6},"change_24h":{:.4}}}",
+        inst.id, inst.symbol, inst.base_asset, inst.quote_asset, inst.tick_size_micro, inst.max_leverage, last_price, change_24h
+    )
+}
+
+pub fn candles_json(bars: &[Candle]) -> String {
+    let mut out = String::from("[");
+    let mut i: usize = 0;
+    while i < bars.len() {
+        if i > 0 { out.push(','); }
+        let c = bars[i];
+        out.push_str(&format!(
+            "{{"time":{},"open":{:.6},"high":{:.6},"low":{:.6},"close":{:.6},"volume":{:.4}}}",
+            c.time, c.open, c.high, c.low, c.close, c.volume
+        ));
+        i += 1;
+    }
+    out.push(']');
+    out
+}
+
+pub fn points_json(pts: &[IndicatorPoint]) -> String {
+    let mut out = String::from("[");
+    let mut i: usize = 0;
+    while i < pts.len() {
+        if i > 0 { out.push(','); }
+        out.push_str(&format!("{{"time":{},"value":{:.6}}}", pts[i].time, pts[i].value));
+        i += 1;
+    }
+    out.push(']');
+    out
+}
+
+pub fn dom_json(book: &OrderBook) -> String {
+    let mut out = String::from("{"symbol_id":");
+    out.push_str(&format!(
+        "{},"spread_micro":{},"imbalance":{:.4},"bids":[",
+        book.symbol_id, book.spread_micro(), book.imbalance()
+    ));
+    let mut i: usize = 0;
+    while i < book.bids.len() {
+        if i > 0 { out.push(','); }
+        let b = book.bids[i];
+        out.push_str(&format!("{{"price_micro":{},"size_micro":{},"cum_micro":{}}}", b.price_micro, b.size_micro, b.cumulative_micro));
+        i += 1;
+    }
+    out.push_str("],"asks":[");
+    let mut j: usize = 0;
+    while j < book.asks.len() {
+        if j > 0 { out.push(','); }
+        let a = book.asks[j];
+        out.push_str(&format!("{{"price_micro":{},"size_micro":{},"cum_micro":{}}}", a.price_micro, a.size_micro, a.cumulative_micro));
+        j += 1;
+    }
+    out.push_str("]}");
+    out
+}
+
+pub fn account_json(snap: &AccountSnapshot, positions: &[Position]) -> String {
+    let mut out = format!(
+        "{{"balance_micro":{},"equity_micro":{},"used_margin_micro":{},"free_margin_micro":{},"unrealized_pnl_micro":{},"realized_pnl_micro":{},"positions":[",
+        snap.balance_micro, snap.equity_micro, snap.used_margin_micro, snap.free_margin_micro, snap.unrealized_pnl_micro, snap.realized_pnl_micro
+    );
+    let mut i: usize = 0;
+    while i < positions.len() {
+        if i > 0 { out.push(','); }
+        let p = positions[i];
+        out.push_str(&format!(
+            "{{"id":{},"symbol_id":{},"side":"{}","qty_micro":{},"entry_micro":{},"current_micro":{},"sl_micro":{},"tp_micro":{},"margin_micro":{},"unrealized_pnl_micro":{}}}",
+            p.id, p.symbol_id, side_str(p.side), p.qty_micro, p.entry_micro, p.current_micro, p.sl_micro, p.tp_micro, p.margin_micro, p.unrealized_pnl_micro
+        ));
+        i += 1;
+    }
+    out.push_str("]}");
+    out
+}

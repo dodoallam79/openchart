@@ -1,0 +1,8 @@
+# Matches Rattle's outside-module configuration (rattle/tests/outside).
+build --@rattle//bazel:max_type_depth=128
+build --keep_going
+test --test_output=errors
+test --test_timeout=600,1800,10800,10800
+
+try-import %workspace%/../rattle/rattle/user.bazelrc
+try-import %workspace%/user.bazelrc

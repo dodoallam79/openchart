@@ -1,0 +1,154 @@
+//! Market data adapters. `MarketDataProvider` abstracts live and historical OHLCV feeds;
+//! `SeedProvider` ships with 8 built-in crypto markets (BTCUSD, ETHUSD, SOLUSD, XRPUSD,
+//! BNBUSD, AVAXUSD, DOGEUSD, SUIUSD) for zero-API-key offline operation.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use openchart_types::{Candle, Instrument, PRICE_SCALE};
+
+pub trait MarketDataProvider {
+    fn instruments(&self) -> Vec<Instrument>;
+    fn minute_history(&self, symbol_id: u32, minutes: usize, end_sec: u64) -> Vec<Candle>;
+    fn daily_history(&self, symbol_id: u32, days: usize, first_minute_sec: u64, anchor_price: f64) -> Vec<Candle>;
+    fn next_price(&mut self, symbol_id: u32, last: f64) -> f64;
+    fn next_tick_volume(&mut self, symbol_id: u32) -> f64;
+}
+
+pub struct SeedProvider {
+    pub catalog: Vec<Instrument>,
+    rng: u64,
+}
+
+/// Deterministic xorshift64* PRNG returning a float in [0, 1).
+pub fn next_rand(state: &mut u64) -> f64 {
+    let mut x = *state;
+    if x == 0 { x = 0x9E37_79B9_7F4A_7C15; }
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    *state = x;
+    let mixed = x.wrapping_mul(0x2545_F491_4F6C_DD1D);
+    ((mixed >> 11) as f64) / ((1u64 << 53) as f64)
+}
+
+fn anchor_for(symbol_id: u32) -> f64 {
+    match symbol_id {
+        1 => 105_000.0, // BTCUSD
+        2 => 3_450.0,   // ETHUSD
+        3 => 218.0,     // SOLUSD
+        4 => 2.48,      // XRPUSD
+        5 => 695.0,     // BNBUSD
+        6 => 42.80,     // AVAXUSD
+        7 => 0.365,     // DOGEUSD
+        8 => 4.42,      // SUIUSD
+        _ => 100.0,
+    }
+}
+
+fn vol_scale_for(symbol_id: u32) -> f64 {
+    match symbol_id {
+        1 => 0.0014,
+        2 => 0.0018,
+        3 => 0.0024,
+        4 => 0.0022,
+        5 => 0.0016,
+        6 => 0.0025,
+        7 => 0.0028,
+        8 => 0.0026,
+        _ => 0.0020,
+    }
+}
+
+impl SeedProvider {
+    pub fn new() -> SeedProvider {
+        let mut catalog: Vec<Instrument> = Vec::with_capacity(8);
+        catalog.push(Instrument { id: 1, symbol: String::from("BTCUSD"), base_asset: String::from("BTC"), quote_asset: String::from("USD"), tick_size_micro: 100_000, contract_size_micro: PRICE_SCALE, max_leverage: 10 });
+        catalog.push(Instrument { id: 2, symbol: String::from("ETHUSD"), base_asset: String::from("ETH"), quote_asset: String::from("USD"), tick_size_micro: 50_000, contract_size_micro: PRICE_SCALE, max_leverage: 10 });
+        catalog.push(Instrument { id: 3, symbol: String::from("SOLUSD"), base_asset: String::from("SOL"), quote_asset: String::from("USD"), tick_size_micro: 10_000, contract_size_micro: PRICE_SCALE, max_leverage: 10 });
+        catalog.push(Instrument { id: 4, symbol: String::from("XRPUSD"), base_asset: String::from("XRP"), quote_asset: String::from("USD"), tick_size_micro: 100, contract_size_micro: PRICE_SCALE, max_leverage: 10 });
+        catalog.push(Instrument { id: 5, symbol: String::from("BNBUSD"), base_asset: String::from("BNB"), quote_asset: String::from("USD"), tick_size_micro: 50_000, contract_size_micro: PRICE_SCALE, max_leverage: 10 });
+        catalog.push(Instrument { id: 6, symbol: String::from("AVAXUSD"), base_asset: String::from("AVAX"), quote_asset: String::from("USD"), tick_size_micro: 10_000, contract_size_micro: PRICE_SCALE, max_leverage: 10 });
+        catalog.push(Instrument { id: 7, symbol: String::from("DOGEUSD"), base_asset: String::from("DOGE"), quote_asset: String::from("USD"), tick_size_micro: 100, contract_size_micro: PRICE_SCALE, max_leverage: 10 });
+        catalog.push(Instrument { id: 8, symbol: String::from("SUIUSD"), base_asset: String::from("SUI"), quote_asset: String::from("USD"), tick_size_micro: 1_000, contract_size_micro: PRICE_SCALE, max_leverage: 10 });
+        SeedProvider { catalog, rng: 0x0C4A_7123_4567_89AB }
+    }
+}
+
+impl MarketDataProvider for SeedProvider {
+    fn instruments(&self) -> Vec<Instrument> {
+        self.catalog.clone()
+    }
+
+    fn minute_history(&self, symbol_id: u32, minutes: usize, end_sec: u64) -> Vec<Candle> {
+        let mut out: Vec<Candle> = Vec::with_capacity(minutes);
+        if minutes == 0 { return out; }
+        let mut st: u64 = 0x517C_C1B7_2722_0A95 ^ ((symbol_id as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let base = anchor_for(symbol_id);
+        let sigma = vol_scale_for(symbol_id);
+        let mut price = base * 0.965;
+        let end_bucket = (end_sec / 60) * 60;
+        let start_bucket = end_bucket.saturating_sub(((minutes - 1) as u64) * 60);
+
+        let mut i: usize = 0;
+        while i < minutes {
+            let t = start_bucket + (i as u64) * 60;
+            let r1 = next_rand(&mut st) - 0.5;
+            let r2 = next_rand(&mut st) - 0.5;
+            let r3 = next_rand(&mut st);
+            let mean_rev = (base - price) / base * 0.004;
+            let open = price;
+            let close = (open * (1.0 + mean_rev + (r1 + r2) * sigma)).max(base * 0.25);
+            let wick_up = open.max(close) * (1.0 + r3 * sigma * 0.8);
+            let wick_dn = open.min(close) * (1.0 - next_rand(&mut st) * sigma * 0.8);
+            let vol = (20.0 + next_rand(&mut st) * 180.0) * (1.0 + ((close - open).abs() / open) * 200.0);
+            out.push(Candle { time: t, open, high: wick_up, low: wick_dn, close, volume: vol });
+            price = close;
+            i += 1;
+        }
+        out
+    }
+
+    fn daily_history(&self, symbol_id: u32, days: usize, first_minute_sec: u64, anchor_price: f64) -> Vec<Candle> {
+        let mut out: Vec<Candle> = Vec::with_capacity(days);
+        if days == 0 { return out; }
+        let mut st: u64 = 0xD1B5_4A32_D192_ED03 ^ ((symbol_id as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9));
+        let mut prices: Vec<f64> = Vec::with_capacity(days + 1);
+        prices.push(anchor_price);
+        let sigma = vol_scale_for(symbol_id) * 12.0;
+        let mut i: usize = 0;
+        while i < days {
+            let prev = prices[i];
+            let step = (next_rand(&mut st) - 0.495) * sigma;
+            let next_p = (prev / (1.0 + step)).max(anchor_price * 0.15);
+            prices.push(next_p);
+            i += 1;
+        }
+        let end_day = (first_minute_sec / 86_400) * 86_400;
+        let mut k: usize = 0;
+        while k < days {
+            let rev_idx = days - k;
+            let open = prices[rev_idx];
+            let close = prices[rev_idx - 1];
+            let hi = open.max(close) * (1.0 + next_rand(&mut st) * sigma * 0.4);
+            let lo = open.min(close) * (1.0 - next_rand(&mut st) * sigma * 0.4);
+            let vol = 5_000.0 + next_rand(&mut st) * 45_000.0;
+            let t = end_day.saturating_sub(((days - k) as u64) * 86_400);
+            out.push(Candle { time: t, open, high: hi, low: lo, close, volume: vol });
+            k += 1;
+        }
+        out
+    }
+
+    fn next_price(&mut self, symbol_id: u32, last: f64) -> f64 {
+        let base = anchor_for(symbol_id);
+        let sigma = vol_scale_for(symbol_id) * 0.45;
+        let r = (next_rand(&mut self.rng) + next_rand(&mut self.rng) - 1.0) * sigma;
+        let pull = (base - last) / base * 0.0005;
+        (last * (1.0 + r + pull)).max(base * 0.1)
+    }
+
+    fn next_tick_volume(&mut self, _symbol_id: u32) -> f64 {
+        0.5 + next_rand(&mut self.rng) * 14.5
+    }
+}

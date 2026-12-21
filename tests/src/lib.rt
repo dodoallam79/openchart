@@ -1,0 +1,165 @@
+//! Conformance test suite: `bazel test //tests:conformance_test`.
+//! The exact same invariants are verified against the browser engine by `web/engine.test.mjs`.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+#[cfg(test)]
+use openchart_adapters::{MarketDataProvider, SeedProvider};
+#[cfg(test)]
+use openchart_dom::{DEFAULT_DOM_LEVELS, OrderBook};
+#[cfg(test)]
+use openchart_engine::{EngineError, PaperEngine};
+#[cfg(test)]
+use openchart_geometry::{AlertLine, DrawingKind, evaluate_line_alerts, fib_extension_levels, fib_retracement_levels};
+#[cfg(test)]
+use openchart_indicators::{
+    atr, bollinger_bands, cvd, ema, ichimoku, macd, rsi, sma, stochastic, supertrend, vwap, wma,
+};
+#[cfg(test)]
+use openchart_replay::{ReplayController, ReplayState};
+#[cfg(test)]
+use openchart_series::{CandleSeries, find_bar_index, resample};
+#[cfg(test)]
+use openchart_types::{Candle, CloseReason, OrderKind, PRICE_SCALE, Side, Timeframe, abs_diff_i64, clamp_non_negative};
+
+#[cfg(test)]
+fn make_ramp(count: u64) -> Vec<Candle> {
+    let mut bars: Vec<Candle> = Vec::new();
+    let mut i: u64 = 0;
+    while i < count {
+        let p = 100.0 + (i as f64) * 0.5;
+        bars.push(Candle {
+            time: 1_700_000_000 + i * 60,
+            open: p,
+            high: p + 1.2,
+            low: p - 0.8,
+            close: p + 0.4,
+            volume: 50.0 + (i as f64),
+        });
+        i += 1;
+    }
+    bars
+}
+
+#[test]
+fn test_timeframes_and_types() {
+    assert_eq!(Timeframe::M1.interval_secs(), 60);
+    assert_eq!(Timeframe::M3.interval_secs(), 180);
+    assert_eq!(Timeframe::M5.interval_secs(), 300);
+    assert_eq!(Timeframe::M15.interval_secs(), 900);
+    assert_eq!(Timeframe::M30.interval_secs(), 1_800);
+    assert_eq!(Timeframe::H1.interval_secs(), 3_600);
+    assert_eq!(Timeframe::H2.interval_secs(), 7_200);
+    assert_eq!(Timeframe::H4.interval_secs(), 14_400);
+    assert_eq!(Timeframe::D1.interval_secs(), 86_400);
+    assert_eq!(Timeframe::W1.interval_secs(), 604_800);
+    assert_eq!(clamp_non_negative(-42), 0);
+    assert_eq!(abs_diff_i64(10, 25), 15);
+}
+
+#[test]
+fn test_eight_markets_and_resampling() {
+    let provider = SeedProvider::new();
+    assert_eq!(provider.instruments().len(), 8);
+    let bars = make_ramp(60);
+    let r3 = resample(&bars, Timeframe::M3);
+    let r15 = resample(&bars, Timeframe::M15);
+    assert!(r3.len() <= 21);
+    assert!(r15.len() <= 5);
+    assert_eq!(find_bar_index(&bars, bars[10].time), 10);
+    let mut series = CandleSeries::from_bars(1, Timeframe::M1, bars);
+    series.ingest_tick(1_700_000_000 + 60 * 60, 150.0, 25.0, 100);
+    assert_eq!(series.len(), 61);
+}
+
+#[test]
+fn test_all_twelve_indicators() {
+    let bars = make_ramp(120);
+    assert_eq!(sma(&bars, 20).len(), 101);
+    assert_eq!(ema(&bars, 20).len(), 101);
+    assert_eq!(wma(&bars, 20).len(), 101);
+    let bb = bollinger_bands(&bars, 20, 2.0);
+    assert_eq!(bb.upper.len(), 101);
+    assert!(bb.upper[0].value > bb.middle[0].value);
+    assert!(bb.lower[0].value < bb.middle[0].value);
+    assert_eq!(vwap(&bars).len(), 120);
+    assert_eq!(atr(&bars, 14).len(), 106);
+    assert_eq!(supertrend(&bars, 10, 3.0).len(), 110);
+    let ic = ichimoku(&bars, 9, 26, 52);
+    assert_eq!(ic.tenkan.len(), 112);
+    assert_eq!(ic.kijun.len(), 95);
+    assert_eq!(ic.senkou_b.len(), 69);
+    let r = rsi(&bars, 14);
+    assert_eq!(r.len(), 106);
+    assert!(r[r.len() - 1].value > 50.0);
+    let m = macd(&bars, 12, 26, 9);
+    assert!(m.histogram.len() > 0);
+    let st = stochastic(&bars, 14, 3);
+    assert!(st.d.len() > 0);
+    let c = cvd(&bars);
+    assert_eq!(c.len(), 120);
+    assert!(c[119].value > 0.0);
+}
+
+#[test]
+fn test_dom_20_levels() {
+    let book = OrderBook::synthetic_from_mid(1, 105_000 * PRICE_SCALE, 100_000, DEFAULT_DOM_LEVELS);
+    assert_eq!(book.bids.len(), 20);
+    assert_eq!(book.asks.len(), 20);
+    assert_eq!(book.spread_micro(), 100_000);
+    assert!(book.imbalance() >= -1.0 && book.imbalance() <= 1.0);
+}
+
+#[test]
+fn test_alerts_and_fibs() {
+    let mut alerts = vec![AlertLine {
+        id: 1,
+        symbol_id: 1,
+        kind: DrawingKind::Horizontal,
+        time1: 1000,
+        price1: 105_000.0,
+        time2: 2000,
+        price2: 105_000.0,
+        enabled: true,
+        last_fired_sec: 0,
+        note: String::from("Breakout"),
+    }];
+    let hit1 = evaluate_line_alerts(&mut alerts, 1, 104_900.0, 105_100.0, 1500);
+    assert_eq!(hit1.len(), 1);
+    let hit_cd = evaluate_line_alerts(&mut alerts, 1, 104_900.0, 105_100.0, 1510);
+    assert_eq!(hit_cd.len(), 0);
+    let hit2 = evaluate_line_alerts(&mut alerts, 1, 104_900.0, 105_100.0, 1535);
+    assert_eq!(hit2.len(), 1);
+    assert_eq!(fib_retracement_levels(110.0, 100.0).len(), 7);
+    assert_eq!(fib_extension_levels(100.0, 110.0).len(), 7);
+}
+
+#[test]
+fn test_replay_bounds() {
+    let mut rc = ReplayController::new(1, 50);
+    rc.start(40, 50);
+    assert_eq!(rc.state, ReplayState::Paused);
+    rc.set_speed(5);
+    rc.play();
+    assert_eq!(rc.advance_tick(), 45);
+    assert_eq!(rc.advance_tick(), 49);
+    assert_eq!(rc.state, ReplayState::Paused);
+}
+
+#[test]
+fn test_paper_trading_lifecycle() {
+    let mut eng = PaperEngine::new();
+    let px = 100_000 * PRICE_SCALE;
+    let oid = eng.submit_order(1, Side::Long, OrderKind::Market, 100_000, 0, 0, 99_000 * PRICE_SCALE, 102_000 * PRICE_SCALE, px, 1000).unwrap();
+    assert!(oid > 0);
+    assert_eq!(eng.positions.len(), 1);
+    // Mark up to TP -> closes automatically
+    eng.on_tick(1, 102_500 * PRICE_SCALE, 2000);
+    assert_eq!(eng.positions.len(), 0);
+    assert_eq!(eng.closed.len(), 1);
+    assert_eq!(eng.closed[0].reason, CloseReason::TakeProfit);
+    assert!(eng.balance_micro > 100_000 * PRICE_SCALE);
+    // Invalid qty rejected
+    assert_eq!(eng.submit_order(1, Side::Long, OrderKind::Market, 0, 0, 0, 0, 0, px, 3000), Err(EngineError::InvalidQuantity));
+}

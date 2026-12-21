@@ -1,0 +1,153 @@
+//! OHLCV candle series: live tick ingestion, binary-search lookup, 24h change, and
+//! timeframe resampling across all 10 OpenChart intervals.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use openchart_types::{Candle, Timeframe};
+
+pub struct CandleSeries {
+    pub symbol_id: u32,
+    pub timeframe: Timeframe,
+    pub bars: Vec<Candle>,
+}
+
+impl CandleSeries {
+    pub fn new(symbol_id: u32, timeframe: Timeframe) -> CandleSeries {
+        CandleSeries { symbol_id, timeframe, bars: Vec::new() }
+    }
+
+    pub fn from_bars(symbol_id: u32, timeframe: Timeframe, bars: Vec<Candle>) -> CandleSeries {
+        CandleSeries { symbol_id, timeframe, bars }
+    }
+
+    pub fn len(&self) -> usize {
+        self.bars.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.bars.len() == 0
+    }
+
+    pub fn last_close(&self) -> Option<f64> {
+        let n = self.bars.len();
+        if n == 0 { None } else { Some(self.bars[n - 1].close) }
+    }
+
+    /// Ingests a live trade tick into the current bucket or opens a new candle.
+    pub fn ingest_tick(&mut self, time_sec: u64, price: f64, volume: f64, max_bars: usize) {
+        let step = self.timeframe.interval_secs();
+        let bucket = (time_sec / step) * step;
+        let n = self.bars.len();
+        if n > 0 && self.bars[n - 1].time == bucket {
+            let b = &mut self.bars[n - 1];
+            if price > b.high { b.high = price; }
+            if price < b.low { b.low = price; }
+            b.close = price;
+            b.volume += volume;
+        } else {
+            self.bars.push(Candle {
+                time: bucket,
+                open: price,
+                high: price,
+                low: price,
+                close: price,
+                volume,
+            });
+            if max_bars > 0 && self.bars.len() > max_bars {
+                let excess = self.bars.len() - max_bars;
+                self.trim_front(excess);
+            }
+        }
+    }
+
+    pub fn trim_front(&mut self, count: usize) {
+        if count == 0 || count >= self.bars.len() {
+            if count >= self.bars.len() {
+                self.bars.clear();
+            }
+            return;
+        }
+        let mut kept: Vec<Candle> = Vec::with_capacity(self.bars.len() - count);
+        let mut i = count;
+        while i < self.bars.len() {
+            kept.push(self.bars[i]);
+            i += 1;
+        }
+        self.bars = kept;
+    }
+
+    /// 24-hour percentage change using the candle closest to `last.time - 86_400`.
+    pub fn change_24h_pct(&self) -> f64 {
+        let n = self.bars.len();
+        if n < 2 { return 0.0; }
+        let last = self.bars[n - 1];
+        let target = if last.time > 86_400 { last.time - 86_400 } else { 0 };
+        let idx = find_bar_index(&self.bars, target);
+        let ref_close = self.bars[idx].close;
+        if ref_close <= 0.0 { 0.0 } else { ((last.close - ref_close) / ref_close) * 100.0 }
+    }
+}
+
+/// Binary search for the latest bar with `bar.time <= target_time`.
+pub fn find_bar_index(bars: &[Candle], target_time: u64) -> usize {
+    let n = bars.len();
+    if n == 0 { return 0; }
+    let mut lo: usize = 0;
+    let mut hi: usize = n - 1;
+    while lo < hi {
+        let mid = lo + (hi - lo + 1) / 2;
+        if bars[mid].time <= target_time {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+/// Resamples lower-timeframe candles into any target `Timeframe`.
+pub fn resample(bars: &[Candle], target: Timeframe) -> Vec<Candle> {
+    let n = bars.len();
+    if n == 0 { return Vec::new(); }
+    let step = target.interval_secs();
+    let mut out: Vec<Candle> = Vec::new();
+    let mut i: usize = 0;
+    while i < n {
+        let c = bars[i];
+        let bucket = (c.time / step) * step;
+        let m = out.len();
+        if m > 0 && out[m - 1].time == bucket {
+            let cur = &mut out[m - 1];
+            if c.high > cur.high { cur.high = c.high; }
+            if c.low < cur.low { cur.low = c.low; }
+            cur.close = c.close;
+            cur.volume += c.volume;
+        } else {
+            out.push(Candle {
+                time: bucket,
+                open: c.open,
+                high: c.high,
+                low: c.low,
+                close: c.close,
+                volume: c.volume,
+            });
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Returns the last `limit` candles from a slice.
+pub fn tail(bars: &[Candle], limit: usize) -> Vec<Candle> {
+    let n = bars.len();
+    if limit == 0 || n == 0 { return Vec::new(); }
+    let start = if n > limit { n - limit } else { 0 };
+    let mut out: Vec<Candle> = Vec::with_capacity(n - start);
+    let mut i = start;
+    while i < n {
+        out.push(bars[i]);
+        i += 1;
+    }
+    out
+}

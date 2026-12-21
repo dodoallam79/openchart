@@ -93,8 +93,8 @@ node services/market-data-gateway/mcp-probe.mjs DFM
 
 # ADX: use the endpoint and authentication header/value specified by your access package.
 OPENCHART_ADX_MCP_URL='https://<ADX-issued-endpoint>' \
-OPENCHART_ADX_MCP_AUTH_HEADER='x-api-key' \
-OPENCHART_ADX_MCP_AUTH_VALUE='<ADX-issued-key>' \
+OPENCHART_ADX_MCP_AUTH_HEADER='<header specified by ADX>' \
+OPENCHART_ADX_MCP_AUTH_VALUE='<ADX-issued credential>' \
 node services/market-data-gateway/mcp-probe.mjs ADX
 ```
 

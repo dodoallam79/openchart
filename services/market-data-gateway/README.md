@@ -43,7 +43,8 @@ Body may be one event or an array of up to 500 events. Each event requires:
   "provider": "provider product identifier",
   "exchangeTimeMs": 1790000000000,
   "receiveTimeMs": 1790000000020,
-  "sequence": 12345
+  "sequence": 12345,
+  "dataMode": "real_time | delayed | end_of_day | historical | unspecified"
 }
 ```
 
@@ -55,7 +56,7 @@ Trade fields: `price`, `size`.
 
 Bar fields: `timeframe` (`1m`, `5m`, `15m`, `30m`, `1h`, `1d`), `barTimeMs`, `open`, `high`, `low`, `close`, `volume`. Repeated updates for the same bar timestamp replace that bar; returned bars are sorted by timestamp.
 
-Timestamps are Unix milliseconds. Sequence numbers are checked independently for each provider/venue/symbol/event type, so a provider failover can begin with its own sequence range. Duplicate or out-of-order events are rejected. Provider-native precision and event semantics must be mapped by the licensed bridge; this gateway does not infer them.
+Timestamps are Unix milliseconds. Sequence numbers are checked independently for each provider/venue/symbol/event type, so a provider failover can begin with its own sequence range. Duplicate or out-of-order events are rejected. Provider-native precision and event semantics must be mapped by the licensed bridge; this gateway does not infer them. The optional `dataMode` is accepted on quote, trade, and bar events; it defaults to `unspecified`. Only set `real_time`, `delayed`, `end_of_day`, or `historical` when the provider's documentation or entitlement metadata explicitly supports that classification. Freshness (`connected`/`stale`/`unavailable`) is independent of data delay. See [provider access assessment](../../docs/market-data/provider-access-assessment.md).
 
 ## Normalized NDJSON bridge
 

@@ -48,7 +48,7 @@ Body may be one event or an array of up to 500 events. Each event requires:
 }
 ```
 
-Instrument fields: `name`, `currency` (must be `AED`), `mic`, `tickSize`, `lotSize`; optional `status`.
+Instrument fields: `name`, `currency` (must be `AED`), `mic`, `tickSize`, `lotSize`; optional `status` and provider-normalized `marketPhase`. The gateway preserves market phase as supplied (for example, auction or continuous) and does not infer it from local clock time.
 
 Quote fields: `bid`, `ask`; optional `bidSize`, `askSize`.
 
@@ -74,7 +74,7 @@ The helper batches at most 50 events and keeps each request below 200 KiB. It re
 
 - In-memory snapshots by default, with optional atomic JSON snapshot persistence when `OPENCHART_GATEWAY_STATE_FILE` is configured. This is not a durable database, multi-instance store, or event replay log.
 - No WebSocket/SSE push yet; consumers poll the read endpoints.
-- No market-depth endpoint. Do not infer depth from quotes.
-- No automatic ICE connection, authentication, entitlement discovery, or symbol mapping.
+- No market-depth endpoint yet. ICE's published DFM dataset is MBP Level 2 and ADX dataset is MBO Level 3; these distinct structures require an entitlement-aware schema-specific implementation. Do not infer depth from quotes.
+- No automatic ICE connection, authentication, entitlement discovery, or symbol mapping. The ICE customer SDK/wire-protocol package and connection parameters are not present.
 - Status is exposed independently for DFM and ADX; per-instrument freshness is included in market snapshots. A production feed monitor should additionally enforce vendor heartbeat and sequence-gap semantics.
 - This is an internal integration boundary, not a public data redistribution service.

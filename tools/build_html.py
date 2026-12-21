@@ -17,3 +17,11 @@ for rel in ("crates/server/src/assets/terminal.html", "docs/index.html"):
     out.write_text(page, encoding="utf-8")
     size_kb = len(page.encode("utf-8")) / 1024.0
     print(f"wrote {rel} ({size_kb:.1f} KB)")
+
+# Publish the separate, read-only UAE market dashboard alongside the GitHub Pages demo.
+for rel in ("docs/uae.html", "docs/uae-market-data.js"):
+    source = root / ("web/uae.html" if rel.endswith(".html") else "web/uae-market-data.js")
+    out = root / rel
+    out.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    print(f"copied {rel}")
+

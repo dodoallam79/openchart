@@ -42,3 +42,15 @@ test("formats AED and reports feed state explicitly", () => {
   assert.equal(UAE.feedLabel({ state: "stale" }), "Feed stale");
   assert.equal(UAE.feedLabel({ state: "connected" }), "Feed connected");
 });
+
+
+test("labels provider-declared timing without assuming real-time when unspecified", () => {
+  assert.equal(UAE.dataModeLabel("real_time"), "Provider-declared real-time");
+  assert.equal(UAE.dataModeLabel("delayed"), "Delayed");
+  assert.equal(UAE.dataModeLabel("end_of_day"), "End-of-day");
+  assert.equal(UAE.dataModeLabel("historical"), "Historical");
+  assert.equal(UAE.dataModeLabel("unknown"), "Timing unverified");
+  assert.equal(UAE.feedLabel({ state: "connected" }, "delayed"), "Feed connected · Delayed");
+  assert.equal(UAE.feedLabel({ state: "connected" }, "unspecified"),
+    "Feed connected · Timing unverified");
+});

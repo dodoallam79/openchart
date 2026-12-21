@@ -21,7 +21,7 @@ Keep the service on a private interface. Do not expose the ingest endpoint publi
 
 - `GET /health` — process health only; does not mean market data is connected.
 - `GET /v1/status` — `unavailable`, `connected`, or `stale` based on the latest accepted event.
-- `GET /v1/markets` — current instrument, quote, and last-trade snapshots plus freshness.
+- `GET /v1/markets` — current instrument, quote, and last-trade snapshots plus freshness.\n- `GET /v1/history?venue=DFM&symbol=...&timeframe=1d&limit=300` — stored OHLCV bars (up to 1,000 returned; 5,000 retained per series).
 
 The current implementation stores snapshots in memory. Restarting the process clears them. Historical OHLCV persistence and the OpenChart chart-server integration are not implemented by this gateway yet.
 
@@ -45,7 +45,7 @@ Body may be one event or an array of up to 500 events. Each event requires:
 }
 ```
 
-Instrument fields: `name`, `currency`, `mic`, `tickSize`, `lotSize`; optional `status`.
+Instrument fields: `name`, `currency`, `mic`, `tickSize`, `lotSize`; optional `status`.\n\nBar fields: `timeframe` (`1m`, `5m`, `15m`, `30m`, `1h`, `1d`), `barTimeMs`, `open`, `high`, `low`, `close`, `volume`. Repeated updates for the same bar timestamp replace that bar; returned bars are sorted by timestamp.
 
 Quote fields: `bid`, `ask`; optional `bidSize`, `askSize`.
 
@@ -55,7 +55,7 @@ Timestamps are Unix milliseconds. Sequence numbers are checked independently for
 
 ## Operational limitations
 
-- In-memory snapshots only; no historical bars or replay.
+- In-memory snapshots and OHLCV only; all data is lost on restart. No durable database or replay.
 - No WebSocket/SSE push yet; consumers poll the read endpoints.
 - No market-depth endpoint. Do not infer depth from quotes.
 - No automatic ICE connection, authentication, entitlement discovery, or symbol mapping.

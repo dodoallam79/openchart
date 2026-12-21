@@ -102,3 +102,17 @@ test("NDJSON bridge rejects oversized input lines before JSON parsing", async ()
   assert.equal(code, 1);
   assert.match(stderr, /ndjson_line_too_large/);
 });
+
+test("NDJSON bridge refuses to send bearer tokens to remote HTTP gateways", async () => {
+  const child = spawn(process.execPath, [scriptPath], {
+    env: { ...process.env, OPENCHART_INGEST_TOKEN: "bridge-test-secret",
+      OPENCHART_GATEWAY_URL: "http://example.com:8091" },
+    stdio: ["pipe", "ignore", "pipe"],
+  });
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+  child.stdin.end();
+  const [code] = await once(child, "close");
+  assert.notEqual(code, 0);
+  assert.match(stderr, /must use HTTPS for non-local destinations/);
+});

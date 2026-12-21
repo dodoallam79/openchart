@@ -3,7 +3,6 @@
  * Forward normalized provider events from NDJSON stdin to the UAE gateway.
  * This is a transport bridge only; it does not decode ICE or any vendor feed.
  */
-import readline from "node:readline";
 
 const token = process.env.OPENCHART_INGEST_TOKEN || "";
 const gateway = new URL(process.env.OPENCHART_GATEWAY_URL || "http://127.0.0.1:8091");
@@ -17,7 +16,6 @@ if (!["http:", "https:"].includes(gateway.protocol) || gateway.username || gatew
   throw new Error("OPENCHART_GATEWAY_URL must be an HTTP(S) URL without embedded credentials");
 }
 
-const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 let batch = [];
 let batchBytes = 2;
 let totalAccepted = 0;
@@ -28,6 +26,25 @@ function validateEnvelope(event) {
     && ["DFM", "ADX"].includes(event.venue)
     && typeof event.symbol === "string" && event.symbol.length > 0 && event.symbol.length <= 40
     && typeof event.provider === "string" && event.provider.length > 0 && event.provider.length <= 80;
+}
+
+async function* readBoundedLines(stream) {
+  let pending = Buffer.alloc(0);
+  for await (const chunk of stream) {
+    pending = Buffer.concat([pending, Buffer.from(chunk)]);
+    let newline;
+    while ((newline = pending.indexOf(0x0a)) !== -1) {
+      const line = pending.subarray(0, newline);
+      if (line.length > maxLineBytes) throw new Error("ndjson_line_too_large");
+      yield line.toString("utf8").replace(/\\r$/, "");
+      pending = pending.subarray(newline + 1);
+    }
+    if (pending.length > maxLineBytes) throw new Error("ndjson_line_too_large");
+  }
+  if (pending.length) {
+    if (pending.length > maxLineBytes) throw new Error("ndjson_line_too_large");
+    yield pending.toString("utf8").replace(/\\r$/, "");
+  }
 }
 
 async function flush() {
@@ -59,10 +76,8 @@ async function flush() {
 }
 
 try {
-  for await (const line of input) {
+  for await (const line of readBoundedLines(process.stdin)) {
     if (!line.trim()) continue;
-    const lineBytes = Buffer.byteLength(line, "utf8");
-    if (lineBytes > maxLineBytes) throw new Error("ndjson_line_too_large");
     let event;
     try { event = JSON.parse(line); }
     catch { throw new Error("invalid_ndjson_json"); }

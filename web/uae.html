@@ -27,7 +27,7 @@ main{max-width:1180px;margin:28px auto;padding:0 20px}.intro{display:flex;justif
 <section class="panel" style="margin-bottom:16px"><h2>Market instruments & quotes</h2><div class="table-wrap"><table><thead><tr><th>VENUE</th><th>SYMBOL</th><th>ISSUER</th><th>BID (AED)</th><th>ASK (AED)</th><th>LAST (AED)</th><th>FEED</th></tr></thead><tbody id="markets"><tr><td colspan="7" class="empty">No market data received. This screen does not generate sample prices.</td></tr></tbody></table></div><div class="notice">Select an instrument row to load available historical candles. Quote and trade values are shown only when supplied by the configured market-data provider.</div></section>
 <section class="panel"><h2 id="history-title">Historical OHLCV</h2><div class="toolbar"><label for="timeframe">Timeframe</label><select id="timeframe"><option>1d</option><option>1h</option><option>30m</option><option>15m</option><option>5m</option><option>1m</option></select><button id="load-history" disabled>Load history</button><span class="meta" id="history-meta">Select an instrument above.</span></div><div class="chart-box"><canvas id="candle-chart" aria-label="Historical OHLC candlestick chart"></canvas><div class="chart-empty" id="chart-empty">Select an instrument with historical data to display its chart.</div></div><div class="table-wrap"><table><thead><tr><th>TIME (UTC)</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody id="history"><tr><td colspan="6" class="empty">No instrument selected.</td></tr></tbody></table></div></section>
 </main>
-<script src="/uae-market-data.js"></script>
+<script src="uae-market-data.js"></script>
 <script>
 (function(){
 "use strict";

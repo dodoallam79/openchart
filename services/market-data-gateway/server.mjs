@@ -95,7 +95,8 @@ async function restoreState() {
       && validText(value.name, 160) && value.currency === "AED"
       && validText(value.mic, 8) && Number.isFinite(value.tickSize) && value.tickSize > 0
       && Number.isFinite(value.lotSize) && value.lotSize > 0
-      && (value.marketPhase === undefined || (typeof value.marketPhase === "string" && value.marketPhase.length <= 32));
+      && (value.status === undefined || validText(value.status, 32))
+      && (value.marketPhase === undefined || validText(value.marketPhase, 32));
     const validStoredQuote = (key, value) => validStoredBase(key, value)
       && Number.isFinite(value.bid) && value.bid >= 0
       && Number.isFinite(value.ask) && value.ask >= value.bid

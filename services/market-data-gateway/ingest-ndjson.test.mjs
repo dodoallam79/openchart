@@ -56,3 +56,35 @@ test("NDJSON bridge refuses to start without an ingest token", async () => {
   assert.notEqual(code, 0);
   assert.match(stderr, /OPENCHART_INGEST_TOKEN is required/);
 });
+
+
+test("NDJSON bridge reports partial acceptance in the rejected batch", async (t) => {
+  const server = http.createServer(async (req, res) => {
+    for await (const _chunk of req) {}
+    const response = JSON.stringify({
+      accepted: 1,
+      rejected: [{ index: 1, error: "invalid_event" }],
+    });
+    res.writeHead(422, { "content-type": "application/json", "content-length": Buffer.byteLength(response) });
+    res.end(response);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+
+  const child = spawn(process.execPath, [scriptPath], {
+    env: { ...process.env, OPENCHART_GATEWAY_URL: `http://127.0.0.1:${server.address().port}`,
+      OPENCHART_INGEST_TOKEN: "bridge-test-secret" },
+    stdio: ["pipe", "ignore", "pipe"],
+  });
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+  child.stdin.end([
+    JSON.stringify({ type: "trade", venue: "DFM", symbol: "TEST", provider: "fixture" }),
+    JSON.stringify({ type: "trade", venue: "ADX", symbol: "TEST2", provider: "fixture" }),
+  ].join("\n") + "\n");
+  const [code] = await once(child, "close");
+  assert.equal(code, 1);
+  assert.match(stderr, /accepted_1_of_2_rejected_1/);
+  assert.match(stderr, /partial acceptance in the current batch/);
+});

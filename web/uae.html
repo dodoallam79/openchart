@@ -25,7 +25,7 @@ main{max-width:1180px;margin:28px auto;padding:0 20px}.intro{display:flex;justif
 <div class="panel"><h2>ADX feed</h2><div class="status"><span class="dot" id="adx-dot"></span><span id="adx-state">Checking</span></div><div class="meta" id="adx-meta">Waiting for gateway response</div></div>
 </section>
 <section class="panel" style="margin-bottom:16px"><h2>Market instruments & quotes</h2><div class="table-wrap"><table><thead><tr><th>VENUE</th><th>SYMBOL</th><th>ISSUER</th><th>BID (AED)</th><th>ASK (AED)</th><th>LAST (AED)</th><th>FEED</th></tr></thead><tbody id="markets"><tr><td colspan="7" class="empty">No market data received. This screen does not generate sample prices.</td></tr></tbody></table></div><div class="notice">Select an instrument row to load available historical candles. Quote and trade values are shown only when supplied by the configured market-data provider.</div></section>
-<section class="panel"><h2 id="history-title">Historical OHLCV</h2><div class="toolbar"><label for="timeframe">Timeframe</label><select id="timeframe"><option>1d</option><option>1h</option><option>30m</option><option>15m</option><option>5m</option><option>1m</option></select><button id="load-history" disabled>Load history</button><span class="meta" id="history-meta">Select an instrument above.</span></div><div class="chart-box"><canvas id="candle-chart" aria-label="Historical OHLC candlestick chart"></canvas><div class="chart-empty" id="chart-empty">Select an instrument with historical data to display its chart.</div></div><div class="table-wrap"><table><thead><tr><th>TIME (UTC)</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody id="history"><tr><td colspan="6" class="empty">No instrument selected.</td></tr></tbody></table></div></section>
+<section class="panel"><h2 id="history-title">Historical OHLCV</h2><div class="toolbar"><label for="timeframe">Timeframe</label><select id="timeframe"><option>1d</option><option>1h</option><option>30m</option><option>15m</option><option>5m</option><option>1m</option></select><button id="load-history" disabled>Load history</button><button id="export-history" disabled>Export CSV</button><span class="meta" id="history-meta">Select an instrument above.</span></div><div class="chart-box"><canvas id="candle-chart" aria-label="Historical OHLC candlestick chart"></canvas><div class="chart-empty" id="chart-empty">Select an instrument with historical data to display its chart.</div></div><div class="table-wrap"><table><thead><tr><th>TIME (UTC)</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody id="history"><tr><td colspan="6" class="empty">No instrument selected.</td></tr></tbody></table></div></section>
 </main>
 <script src="uae-market-data.js"></script>
 <script>
@@ -81,13 +81,21 @@ async function loadHistory(){
  if(!selected)return;
  const tf=$("timeframe").value;$("history-meta").textContent="Loading…";
  try{
-  const result=await UAEMarketData.getHistory(selected.venue,selected.symbol,tf,300);const body=$("history");body.replaceChildren();currentBars=result.bars||[];drawCandles(currentBars);
+  const result=await UAEMarketData.getHistory(selected.venue,selected.symbol,tf,300);const body=$("history");body.replaceChildren();currentBars=result.bars||[];drawCandles(currentBars);$("export-history").disabled=!currentBars.length;
   if(!result.bars||!result.bars.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.className="empty";td.textContent="No historical candles supplied for this instrument and timeframe.";tr.appendChild(td);body.appendChild(tr)}
   else result.bars.slice().reverse().forEach(bar=>{const tr=document.createElement("tr");cell(tr,new Date(bar.time).toISOString().replace("T"," ").replace(".000Z",""));["open","high","low","close"].forEach(k=>cell(tr,money(bar[k],selected.tickSize)));cell(tr,Number(bar.volume).toLocaleString());body.appendChild(tr)});
   $("history-meta").textContent=result.count+" bars · "+(result.source||"provider not identified");
- }catch(err){currentBars=[];drawCandles(currentBars);$("history-meta").textContent="History unavailable: "+err.message}
+ }catch(err){currentBars=[];drawCandles(currentBars);$("export-history").disabled=true;$("history-meta").textContent="History unavailable: "+err.message}
 }
 $("load-history").addEventListener("click",loadHistory);$("timeframe").addEventListener("change",()=>{if(selected)loadHistory()});
+$("export-history").addEventListener("click",()=>{
+ if(!selected||!currentBars.length)return;
+ const rows=[["time_utc","open_aed","high_aed","low_aed","close_aed","volume"]];
+ currentBars.forEach(b=>rows.push([new Date(b.time).toISOString(),b.open,b.high,b.low,b.close,b.volume]));
+ const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+ const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=selected.venue+"-"+selected.symbol+"-"+$("timeframe").value+".csv";a.click();URL.revokeObjectURL(url);
+});
 window.addEventListener("resize",()=>drawCandles(currentBars));refresh();setInterval(refresh,10000);
 })();
 </script>

@@ -20,7 +20,7 @@ Keep the service on a private interface. Do not expose the ingest endpoint publi
 ## Read endpoints
 
 - `GET /health` — process health only; does not mean market data is connected.
-- `GET /v1/status` — overall freshness plus independent DFM and ADX feed states.
+- `GET /v1/status` — overall freshness, independent DFM and ADX feed states, and persistence status.
 - `GET /v1/markets` — current instrument, quote, and last-trade snapshots with per-instrument freshness.
 - `GET /v1/history?venue=DFM&symbol=...&timeframe=1d&limit=300` — stored OHLCV bars (up to 1,000 returned; 5,000 retained per series).
 

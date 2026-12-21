@@ -35,7 +35,7 @@ test("NDJSON bridge forwards normalized events with server-side bearer auth", as
   child.stdin.end([
     JSON.stringify({ type: "trade", venue: "DFM", symbol: "TEST", provider: "fixture" }),
     JSON.stringify({ type: "quote", venue: "ADX", symbol: "TEST2", provider: "fixture" }),
-  ].join("\\n") + "\\n");
+  ].join("\n") + "\n");
   const [code] = await once(child, "close");
   assert.equal(code, 0, stderr);
   assert.equal(received.authorization, "Bearer bridge-test-secret");

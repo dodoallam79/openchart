@@ -92,7 +92,7 @@ $("export-history").addEventListener("click",()=>{
  if(!selected||!currentBars.length)return;
  const rows=[["time_utc","open_aed","high_aed","low_aed","close_aed","volume"]];
  currentBars.forEach(b=>rows.push([new Date(b.time).toISOString(),b.open,b.high,b.low,b.close,b.volume]));
- const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+ const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\r\n");
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
  a.href=url;a.download=selected.venue+"-"+selected.symbol+"-"+$("timeframe").value+".csv";a.click();URL.revokeObjectURL(url);
 });

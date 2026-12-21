@@ -7,6 +7,38 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.OPENCHART_PORT || 8080);
 const host = process.env.OPENCHART_HOST || "127.0.0.1";
+const gatewayUrl = (process.env.OPENCHART_GATEWAY_URL || "http://127.0.0.1:8091").replace(/\\/$/, "");
+
+function sendJson(res, status, value) {
+  const body = JSON.stringify(value);
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(body);
+}
+
+async function proxyMarketData(req, res, url) {
+  let upstreamPath;
+  if (url.pathname === "/api/market-data/status") upstreamPath = "/v1/status";
+  else if (url.pathname === "/api/market-data/markets") upstreamPath = "/v1/markets";
+  else if (url.pathname === "/api/market-data/history") upstreamPath = "/v1/history" + url.search;
+  else return false;
+
+  if (req.method !== "GET") {
+    sendJson(res, 405, { error: "method_not_allowed" });
+    return true;
+  }
+  try {
+    const upstream = await fetch(gatewayUrl + upstreamPath, { signal: AbortSignal.timeout(3000) });
+    const body = await upstream.text();
+    res.writeHead(upstream.status, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    res.end(body);
+  } catch (_) {
+    sendJson(res, 503, { state: "unavailable", error: "market_data_gateway_unreachable" });
+  }
+  return true;
+}
 
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || "/").split("?")[0];

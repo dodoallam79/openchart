@@ -189,8 +189,12 @@ test("gateway starts safely but refuses malformed persisted state contents", asy
   const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), "openchart-gateway-corrupt-"));
   const stateFile = path.join(stateDir, "market-state.json");
   await fs.writeFile(stateFile, JSON.stringify({
-    version: 1, instruments: [], quotes: [], trades: [], history: [],
-    sequences: [["test-feed:DFM:TEST:trade", "not-a-sequence"]],
+    version: 1,
+    instruments: [["DFM:TEST", { venue: "DFM", symbol: "TEST", provider: "test-feed",
+      exchangeTimeMs: 1790000000000, receiveTimeMs: 1790000000010, sequence: 1,
+      name: "Test Issuer", currency: "AED", mic: "DFM", tickSize: 0.01, lotSize: 1,
+      status: { malformed: true }, marketPhase: "continuous" }]],
+    quotes: [], trades: [], history: [], sequences: [],
     lastMarketEventAtByKey: [], lastEventAt: null, lastProvider: null,
   }));
   let child = spawn(process.execPath, [serverPath], {

@@ -62,7 +62,10 @@ function renderMarkets(data){
  instruments=data.instruments||[];quotes=data.quotes||[];trades=data.trades||[];
  const body=$("markets");body.replaceChildren();
  if(!instruments.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=7;td.className="empty";td.textContent="No market data received. This screen does not generate sample prices.";tr.appendChild(td);body.appendChild(tr);return}
- const venueFilter=$("venue-filter").value,term=$("symbol-search").value.trim().toLowerCase();\n instruments.filter(inst=>(venueFilter==="all"||inst.venue===venueFilter)&&(!term||inst.symbol.toLowerCase().includes(term)||inst.name.toLowerCase().includes(term))).forEach(inst=>{
+ const venueFilter=$("venue-filter").value,term=$("symbol-search").value.trim().toLowerCase();
+ const visible=instruments.filter(inst=>(venueFilter==="all"||inst.venue===venueFilter)&&(!term||inst.symbol.toLowerCase().includes(term)||inst.name.toLowerCase().includes(term)));
+ if(!visible.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="empty";td.textContent="No instruments match this filter.";tr.appendChild(td);body.appendChild(tr);return}
+ visible.forEach(inst=>{
   const q=quotes.find(x=>x.venue===inst.venue&&x.symbol===inst.symbol),t=trades.find(x=>x.venue===inst.venue&&x.symbol===inst.symbol);
   const tr=document.createElement("tr");tr.dataset.symbol=inst.symbol;tr.dataset.venue=inst.venue;
   cell(tr,inst.venue);const sym=document.createElement("td");sym.innerHTML="";const b=document.createElement("div");b.className="symbol";b.textContent=inst.symbol;sym.appendChild(b);const sub=document.createElement("div");sub.className="sub";sub.textContent=inst.currency+" · "+inst.mic;sym.appendChild(sub);tr.appendChild(sym);
@@ -87,7 +90,8 @@ async function loadHistory(){
   $("history-meta").textContent=result.count+" bars · "+(result.source||"provider not identified");
  }catch(err){currentBars=[];drawCandles(currentBars);$("export-history").disabled=true;$("history-meta").textContent="History unavailable: "+err.message}
 }
-$("venue-filter").addEventListener("change",()=>renderMarkets(marketSnapshot));$("symbol-search").addEventListener("input",()=>renderMarkets(marketSnapshot));\n$("load-history").addEventListener("click",loadHistory);$("timeframe").addEventListener("change",()=>{if(selected)loadHistory()});
+$("venue-filter").addEventListener("change",()=>renderMarkets(marketSnapshot));$("symbol-search").addEventListener("input",()=>renderMarkets(marketSnapshot));
+$("load-history").addEventListener("click",loadHistory);$("timeframe").addEventListener("change",()=>{if(selected)loadHistory()});
 $("export-history").addEventListener("click",()=>{
  if(!selected||!currentBars.length)return;
  const rows=[["time_utc","open_aed","high_aed","low_aed","close_aed","volume"]];

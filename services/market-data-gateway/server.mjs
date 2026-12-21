@@ -165,19 +165,24 @@ function json(res, status, value) {
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let body = "";
+    const chunks = [];
     let size = 0;
+    let tooLarge = false;
     req.on("data", (chunk) => {
       size += chunk.length;
       if (size > maxBodyBytes) {
-        reject(new Error("body_too_large"));
-        req.destroy();
+        tooLarge = true;
+        chunks.length = 0;
         return;
       }
-      body += chunk;
+      if (!tooLarge) chunks.push(chunk);
     });
     req.on("end", () => {
-      try { resolve(JSON.parse(body || "{}")); }
+      if (tooLarge) {
+        reject(new Error("body_too_large"));
+        return;
+      }
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}")); }
       catch { reject(new Error("invalid_json")); }
     });
     req.on("error", reject);
@@ -357,7 +362,9 @@ const server = http.createServer(async (req, res) => {
       if (events.length < 1 || events.length > 500) {
         return json(res, 400, { error: "invalid_batch_size" });
       }
-      const results = events.map(applyEvent);
+      // Receipt time is assigned at the gateway boundary, never trusted from a provider.
+      const results = events.map((event) => applyEvent(
+        event && typeof event === "object" ? { ...event, receiveTimeMs: Date.now() } : event));
       const rejected = results.filter((r) => !r.ok);
       const accepted = results.length - rejected.length;
       const persistence = accepted ? await persistState() : { state: persistenceState, lastPersistAt };

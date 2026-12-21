@@ -45,11 +45,15 @@ async function flush() {
   let result;
   try { result = await response.json(); }
   catch { throw new Error("gateway_returned_invalid_json"); }
-  if (!response.ok || result.accepted !== batch.length || !Array.isArray(result.rejected)
-    || result.rejected.length !== 0) {
-    throw new Error("gateway_rejected_batch_http_" + response.status);
+  const accepted = Number.isSafeInteger(result.accepted) && result.accepted >= 0
+    ? result.accepted : 0;
+  const rejectedCount = Array.isArray(result.rejected) ? result.rejected.length : null;
+  if (!response.ok || accepted !== batch.length || rejectedCount !== 0) {
+    throw new Error("gateway_batch_not_fully_accepted_http_" + response.status
+      + "_accepted_" + accepted + "_of_" + batch.length
+      + "_rejected_" + (rejectedCount === null ? "unknown" : rejectedCount));
   }
-  totalAccepted += result.accepted;
+  totalAccepted += accepted;
   batch = [];
   batchBytes = 2;
 }
@@ -75,6 +79,6 @@ try {
   process.stdout.write("Accepted " + totalAccepted + " normalized event(s).\n");
 } catch (error) {
   process.stderr.write("NDJSON bridge stopped: " + error.message
-    + ". Earlier batches, if any, may already have been accepted.\n");
+    + ". Accepted counts in the error include partial acceptance in the current batch; earlier batches may also have been accepted.\n");
   process.exitCode = 1;
 }

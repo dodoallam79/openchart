@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.OPENCHART_PORT || 8080);
 const host = process.env.OPENCHART_HOST || "127.0.0.1";
-const gatewayUrl = (process.env.OPENCHART_GATEWAY_URL || "http://127.0.0.1:8091").replace(/\\/$/, "");
+const gatewayUrl = (process.env.OPENCHART_GATEWAY_URL || "http://127.0.0.1:8091").replace(/\/$/, "");
 
 function sendJson(res, status, value) {
   const body = JSON.stringify(value);

@@ -159,13 +159,22 @@ function freshness(now = Date.now(), eventAt = lastEventAt) {
   return { state: ageMs > maxAgeMs ? "stale" : "connected", ageMs };
 }
 
+function venueFreshness(venue, now = Date.now()) {
+  let latest = null;
+  for (const [key, time] of lastEventAtByKey.entries()) {
+    if (key.startsWith(venue + ":") && (latest === null || time > latest)) latest = time;
+  }
+  return { ...freshness(now, latest), lastEventAt: latest };
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
   if (req.method === "GET" && url.pathname === "/health") {
     return json(res, 200, { status: "ok", service: "openchart-market-data-gateway" });
   }
   if (req.method === "GET" && url.pathname === "/v1/status") {
-    return json(res, 200, { ...freshness(), provider: lastProvider, lastEventAt });
+    return json(res, 200, { ...freshness(), provider: lastProvider, lastEventAt,
+      venues: { DFM: venueFreshness("DFM"), ADX: venueFreshness("ADX") } });
   }
   if (req.method === "GET" && url.pathname === "/v1/history") {
     const venue = url.searchParams.get("venue");

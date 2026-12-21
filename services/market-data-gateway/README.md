@@ -24,7 +24,7 @@ Keep the service on a private interface. Do not expose the ingest endpoint publi
 - `GET /v1/markets` — current instrument, quote, and last-trade snapshots with per-instrument freshness.
 - `GET /v1/history?venue=DFM&symbol=...&timeframe=1d&limit=300` — stored OHLCV bars (up to 1,000 returned; 5,000 retained per series).
 
-The current implementation stores snapshots and OHLCV bars in memory. Restarting the process clears them. A same-origin proxy is available in the Node development server at `/api/market-data/status`, `/api/market-data/markets`, and `/api/market-data/history`; the chart UI and native Rattle server are not yet wired to these routes.
+The current implementation stores snapshots and OHLCV bars in memory. Restarting the process clears them. A same-origin proxy is available in the Node development server at `/api/market-data/status`, `/api/market-data/markets`, and `/api/market-data/history`; the original crypto chart and native Rattle server are not yet wired to these routes. A separate read-only UAE dashboard is available at `/uae.html` in the Node development server; it consumes the proxy and displays only provider-supplied instrument, quote, trade, and historical-bar data. It does not fall back to simulated prices.
 
 ## Ingest endpoint
 

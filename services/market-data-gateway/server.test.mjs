@@ -141,3 +141,42 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   const restoredHistory = await (await fetch(base + "/v1/history?venue=DFM&symbol=TEST&timeframe=1d")).json();
   assert.equal(restoredHistory.bars.length, 1, "OHLCV history survives process restart");
 });
+
+
+test("gateway starts safely but refuses malformed persisted state contents", async (t) => {
+  const port = await freePort();
+  const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), "openchart-gateway-corrupt-"));
+  const stateFile = path.join(stateDir, "market-state.json");
+  await fs.writeFile(stateFile, JSON.stringify({
+    version: 1, instruments: [], quotes: [], trades: [], history: [],
+    sequences: [["test-feed:DFM:TEST:trade", "not-a-sequence"]],
+    lastMarketEventAtByKey: [], lastEventAt: null, lastProvider: null,
+  }));
+  let child = spawn(process.execPath, [serverPath], {
+    env: { ...process.env, OPENCHART_GATEWAY_HOST: "127.0.0.1",
+      OPENCHART_GATEWAY_PORT: String(port), OPENCHART_INGEST_TOKEN: "test-only-secret",
+      OPENCHART_GATEWAY_STATE_FILE: stateFile },
+    stdio: "ignore",
+  });
+  t.after(async () => {
+    if (child && child.exitCode === null) child.kill("SIGTERM");
+    await fs.rm(stateDir, { recursive: true, force: true });
+  });
+
+  const base = `http://127.0.0.1:${port}`;
+  let ready = false;
+  for (let i = 0; i < 40; i++) {
+    try {
+      const response = await fetch(base + "/health");
+      if (response.ok) { ready = true; break; }
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(ready, true, "gateway should remain available after rejecting corrupt state");
+  const status = await (await fetch(base + "/v1/status")).json();
+  assert.equal(status.persistence.state, "error");
+  const snapshot = await (await fetch(base + "/v1/markets")).json();
+  assert.equal(snapshot.instruments.length, 0);
+  assert.equal(snapshot.quotes.length, 0);
+  assert.equal(snapshot.trades.length, 0);
+});

@@ -12,8 +12,12 @@ const maxBatchBytes = 200 * 1024;
 const maxBatchEvents = 50;
 
 if (!token) throw new Error("OPENCHART_INGEST_TOKEN is required");
-if (!["http:", "https:"].includes(gateway.protocol) || gateway.username || gateway.password) {
-  throw new Error("OPENCHART_GATEWAY_URL must be an HTTP(S) URL without embedded credentials");
+const localGatewayHosts = ["localhost", "127.0.0.1", "[::1]"];
+if (!["http:", "https:"].includes(gateway.protocol) || gateway.username || gateway.password || gateway.hash) {
+  throw new Error("OPENCHART_GATEWAY_URL must be an HTTP(S) URL without embedded credentials or a fragment");
+}
+if (gateway.protocol !== "https:" && !localGatewayHosts.includes(gateway.hostname)) {
+  throw new Error("OPENCHART_GATEWAY_URL must use HTTPS for non-local destinations");
 }
 
 let batch = [];

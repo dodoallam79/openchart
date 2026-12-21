@@ -52,7 +52,7 @@ One static native binary. No signup, no API keys, no subscriptions.
 
 Open the **[Live Demo](https://khairallaha.github.io/openchart/)** (or append `?demo=1` for a pre-loaded chart showcase). Because GitHub Pages serves static files, the browser demo runs [`web/engine.js`](web/engine.js) — a faithful JavaScript port of the Rattle core crates — completely inside your tab with zero backend required.
 
-The UAE dashboard is a separate, read-only DFM/ADX interface. The static GitHub Pages copy provides the UI only; market values remain unavailable until a licensed feed is connected to a deployed gateway. For local development, the Node dev server exposes the dashboard at `http://127.0.0.1:8080/uae.html` and proxies the gateway when it is running.
+The UAE dashboard is a separate, read-only DFM/ADX interface. The static GitHub Pages copy provides the UI only; market values remain unavailable until a licensed feed is connected to a deployed gateway. For local development, the Node dev server exposes the dashboard at `http://127.0.0.1:8080/uae.html` and proxies the gateway when it is running. The [provider access assessment](docs/market-data/provider-access-assessment.md) compares official DFM/ADX MCP access with licensed streaming vendors and documents the data-timing labels used by the gateway.
 
 To run the browser UI locally right now without installing Bazel or Rattle:
 

@@ -45,4 +45,12 @@ test("dev server exposes same-origin market-data proxy and fails closed when gat
 
   const health = await fetch(base + "/api/health");
   assert.equal(health.status, 200);
+
+  const uaePage = await fetch(base + "/uae.html");
+  assert.equal(uaePage.status, 200);
+  assert.match(await uaePage.text(), /UAE EQUITIES/);
+
+  const uaeClient = await fetch(base + "/uae-market-data.js");
+  assert.equal(uaeClient.status, 200);
+  assert.match(await uaeClient.text(), /getHistory/);
 });

@@ -172,10 +172,15 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   assert.equal(ready, true, "gateway did not restart");
   const restored = await (await fetch(base + "/v1/markets")).json();
   assert.equal(restored.instruments.length, 1);
+  assert.equal(restored.instruments[0].marketPhase, "continuous");
+  assert.equal(restored.instruments[0].providerTimeMs, 1790000000005);
   assert.equal(restored.quotes[0].ask, 10.02);
   assert.equal(restored.quotes[0].dataMode, "real_time");
+  assert.equal(restored.quotes[0].providerTimeMs, 1790000000006);
+  assert.equal(restored.trades[0].providerTimeMs, 1790000000007);
   const restoredHistory = await (await fetch(base + "/v1/history?venue=DFM&symbol=TEST&timeframe=1d")).json();
   assert.equal(restoredHistory.bars.length, 1, "OHLCV history survives process restart");
+  assert.equal(restoredHistory.bars[0].providerTimeMs, 1790000000105);
 });
 
 

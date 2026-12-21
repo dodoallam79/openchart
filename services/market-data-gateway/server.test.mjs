@@ -55,7 +55,8 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   const events = [
     { type: "instrument", venue: "DFM", symbol: "TEST", provider: "test-feed",
       exchangeTimeMs: 1790000000000, receiveTimeMs: Date.now(), sequence: 1,
-      name: "Test Issuer", currency: "AED", mic: "DFM", tickSize: 0.01, lotSize: 1 },
+      name: "Test Issuer", currency: "AED", mic: "DFM", tickSize: 0.01, lotSize: 1,
+      status: "normal", marketPhase: "continuous" },
     { type: "quote", venue: "DFM", symbol: "TEST", provider: "test-feed",
       exchangeTimeMs: 1790000000001, receiveTimeMs: Date.now(), sequence: 1,
       bid: 10.01, ask: 10.02, bidSize: 100, askSize: 200, dataMode: "real_time" },
@@ -74,6 +75,8 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   const snapshot = await (await fetch(base + "/v1/markets")).json();
   assert.equal(snapshot.state, "connected");
   assert.equal(snapshot.instruments[0].currency, "AED");
+  assert.equal(snapshot.instruments[0].status, "normal");
+  assert.equal(snapshot.instruments[0].marketPhase, "continuous");
   assert.equal(snapshot.quotes[0].ask, 10.02);
   assert.equal(snapshot.quotes[0].dataMode, "real_time");
   assert.equal(snapshot.trades[0].price, 10.02);

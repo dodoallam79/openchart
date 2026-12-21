@@ -16,6 +16,7 @@ const ingestToken = process.env.OPENCHART_INGEST_TOKEN || "";
 const maxBodyBytes = 256 * 1024;
 const maxStateBytes = 50 * 1024 * 1024;
 const maxAgeMs = 30_000;
+const DATA_MODES = ["real_time", "delayed", "end_of_day", "historical", "unspecified"];
 const stateFile = process.env.OPENCHART_GATEWAY_STATE_FILE ? path.resolve(process.env.OPENCHART_GATEWAY_STATE_FILE) : "";
 let persistenceState = stateFile ? "loading" : "disabled";
 let lastPersistAt = null;
@@ -87,7 +88,8 @@ async function restoreState() {
       && validText(value.provider, 80)
       && Number.isSafeInteger(value.exchangeTimeMs) && value.exchangeTimeMs > 0
       && Number.isSafeInteger(value.receiveTimeMs) && value.receiveTimeMs > 0
-      && Number.isSafeInteger(value.sequence) && value.sequence >= 0;
+      && Number.isSafeInteger(value.sequence) && value.sequence >= 0
+      && (value.dataMode === undefined || DATA_MODES.includes(value.dataMode));
     const validStoredInstrument = (key, value) => validStoredBase(key, value)
       && validText(value.name, 160) && value.currency === "AED"
       && validText(value.mic, 8) && Number.isFinite(value.tickSize) && value.tickSize > 0
@@ -184,7 +186,8 @@ function validateBase(event) {
     && validText(event.provider, 80)
     && Number.isSafeInteger(event.exchangeTimeMs) && event.exchangeTimeMs > 0
     && Number.isSafeInteger(event.receiveTimeMs) && event.receiveTimeMs > 0
-    && Number.isSafeInteger(event.sequence) && event.sequence >= 0;
+    && Number.isSafeInteger(event.sequence) && event.sequence >= 0
+    && (event.dataMode === undefined || DATA_MODES.includes(event.dataMode));
 }
 
 function eventKey(event) {
@@ -195,6 +198,7 @@ function applyEvent(event) {
   if (!validateBase(event)) return { ok: false, error: "invalid_event" };
   const key = eventKey(event);
   const seqKey = event.provider + ":" + key + ":" + event.type;
+  const dataMode = event.dataMode || "unspecified";
   const previousSequence = sequences.get(seqKey);
   if (previousSequence !== undefined && event.sequence <= previousSequence) {
     return { ok: false, error: "duplicate_or_out_of_order_sequence" };
@@ -224,7 +228,7 @@ function applyEvent(event) {
       bidSize: Number.isFinite(event.bidSize) && event.bidSize >= 0 ? event.bidSize : null,
       askSize: Number.isFinite(event.askSize) && event.askSize >= 0 ? event.askSize : null,
       exchangeTimeMs: event.exchangeTimeMs, receiveTimeMs: event.receiveTimeMs,
-      provider: event.provider, sequence: event.sequence,
+      provider: event.provider, sequence: event.sequence, dataMode,
     });
   } else if (event.type === "bar") {
     if (!validText(event.timeframe, 8) || !["1m", "5m", "15m", "30m", "1h", "1d"].includes(event.timeframe)
@@ -243,7 +247,7 @@ function applyEvent(event) {
     const bar = { venue: event.venue, symbol: event.symbol, timeframe: event.timeframe,
       time: event.barTimeMs, open: event.open, high: event.high, low: event.low,
       close: event.close, volume: event.volume, exchangeTimeMs: event.exchangeTimeMs,
-      receiveTimeMs: event.receiveTimeMs, provider: event.provider, sequence: event.sequence };
+      receiveTimeMs: event.receiveTimeMs, provider: event.provider, sequence: event.sequence, dataMode };
     const existing = bars.findIndex((item) => item.time === bar.time);
     if (existing >= 0) bars[existing] = bar;
     else bars.push(bar);
@@ -258,7 +262,7 @@ function applyEvent(event) {
     trades.set(key, {
       venue: event.venue, symbol: event.symbol, price: event.price, size: event.size,
       exchangeTimeMs: event.exchangeTimeMs, receiveTimeMs: event.receiveTimeMs,
-      provider: event.provider, sequence: event.sequence,
+      provider: event.provider, sequence: event.sequence, dataMode,
     });
   } else {
     return { ok: false, error: "unsupported_event_type" };
@@ -309,7 +313,8 @@ const server = http.createServer(async (req, res) => {
     }
     const bars = history.get(venue + ":" + symbol + ":" + timeframe) || [];
     return json(res, 200, { venue, symbol, timeframe, count: Math.min(limit, bars.length),
-      bars: bars.slice(-limit), source: bars.length ? bars[bars.length - 1].provider : null });
+      bars: bars.slice(-limit), source: bars.length ? bars[bars.length - 1].provider : null,
+      dataMode: bars.length ? (bars[bars.length - 1].dataMode || "unspecified") : "unspecified" });
   }
   if (req.method === "GET" && url.pathname === "/v1/markets") {
     const status = freshness();

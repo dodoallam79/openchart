@@ -95,6 +95,16 @@ Sources:
 
 The browser helper `web/uae-market-calendar.js` classifies these standard weekday phases in the `Asia/Dubai` time zone. It deliberately does **not** claim to know public holidays, shortened sessions, security-specific exceptions, or emergency closures. The dashboard labels this result as a standard schedule only. Production candle aggregation must receive an authoritative date-specific exchange calendar and override before using the timetable to determine whether a market is actually open.
 
+### Holiday-calendar publication status checked 22 December 2026
+
+The DFM settlement/trading calendar page currently lists consolidated securities-market holiday calendars through 2026; it does not list a 2027 securities-market calendar. The ADX public announcements page is an announcement feed, not a complete date-indexed 2027 trading calendar. No authoritative consolidated 2027 DFM/ADX holiday calendar was identified in this review.
+
+Sources:
+- DFM settlement and trading calendar: https://www.dfm.ae/the-exchange/news-disclosures/settlement-trading-calendar
+- ADX announcements: https://www.adx.ae/about-adx/media/announcements
+
+Do not infer 2027 market closures from predicted Islamic-holiday dates or third-party calendars. Keep the UI on `weekday_schedule_only` until the relevant exchange or regulator publishes a confirmed closure notice or calendar. A confirmed one-off closure can be supplied as an explicit calendar override; it must not be represented as a complete annual calendar.
+
 ## Market depth
 
 The current `/api/dom` endpoint creates a synthetic order book. That output must never be described as live exchange depth.

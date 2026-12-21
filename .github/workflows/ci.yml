@@ -15,7 +15,7 @@ jobs:
           node-version: 22
       - name: Run conformance test suite
         run: node web/engine.test.mjs
-      - name: Verify embedded terminal HTML matches sources
+      - name: Test UAE market-data gateway boundary\n        run: node --test services/market-data-gateway/server.test.mjs\n      - name: Verify embedded terminal HTML matches sources
         run: |
           python3 tools/build_html.py
           git diff --exit-code -- crates/server/src/assets/terminal.html docs/index.html

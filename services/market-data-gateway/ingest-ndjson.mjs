@@ -72,9 +72,9 @@ try {
     batchBytes += eventBytes;
   }
   await flush();
-  process.stdout.write("Accepted " + totalAccepted + " normalized event(s).\\n");
+  process.stdout.write("Accepted " + totalAccepted + " normalized event(s).\n");
 } catch (error) {
   process.stderr.write("NDJSON bridge stopped: " + error.message
-    + ". Earlier batches, if any, may already have been accepted.\\n");
+    + ". Earlier batches, if any, may already have been accepted.\n");
   process.exitCode = 1;
 }

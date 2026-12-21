@@ -79,7 +79,7 @@ function renderMarkets(data){
   const q=quotes.find(x=>x.venue===inst.venue&&x.symbol===inst.symbol),t=trades.find(x=>x.venue===inst.venue&&x.symbol===inst.symbol);
   const tr=document.createElement("tr");tr.dataset.symbol=inst.symbol;tr.dataset.venue=inst.venue;
   cell(tr,inst.venue);const sym=document.createElement("td");sym.innerHTML="";const b=document.createElement("div");b.className="symbol";b.textContent=inst.symbol;sym.appendChild(b);const sub=document.createElement("div");sub.className="sub";sub.textContent=inst.currency+" · "+inst.mic;sym.appendChild(sub);tr.appendChild(sym);
-  cell(tr,inst.name);cell(tr,q?money(q.bid,inst.tickSize):"—");cell(tr,q?money(q.ask,inst.tickSize):"—");cell(tr,t?money(t.price,inst.tickSize):"—");cell(tr,(inst.status||"status unknown")+" · "+(inst.marketPhase||"phase unknown"));cell(tr,UAEMarketData.feedLabel(inst.feed,q?q.dataMode:(t?t.dataMode:undefined)));
+  cell(tr,inst.name);cell(tr,q?money(q.bid,inst.tickSize):"—");cell(tr,q?money(q.ask,inst.tickSize):"—");cell(tr,t?money(t.price,inst.tickSize):"—");cell(tr,(inst.status||"status unknown")+" · "+(inst.marketPhase||"phase unknown"));cell(tr,UAEMarketData.feedLabel(q?q.feed:(t?t.feed:inst.feed),q?q.dataMode:(t?t.dataMode:undefined)));
   tr.addEventListener("click",()=>{selected={venue:inst.venue,symbol:inst.symbol,tickSize:inst.tickSize};$("history-title").textContent="Historical OHLCV · "+inst.venue+":"+inst.symbol;$("load-history").disabled=false;loadHistory()});
   body.appendChild(tr);
  });

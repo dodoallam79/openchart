@@ -59,14 +59,27 @@
     });
   }
 
-  function feedLabel(feed) {
-    if (!feed || feed.state === "unavailable") return "Data unavailable";
-    if (feed.state === "stale") return "Feed stale";
-    if (feed.state === "connected") return "Feed connected";
-    return "Feed status unknown";
+  function dataModeLabel(mode) {
+    const labels = {
+      real_time: "Provider-declared real-time",
+      delayed: "Delayed",
+      end_of_day: "End-of-day",
+      historical: "Historical",
+      unspecified: "Timing unverified",
+    };
+    return labels[mode] || "Timing unverified";
   }
 
-  const api = { getStatus, getMarkets, getHistory, formatAED, feedLabel };
+  function feedLabel(feed, dataMode) {
+    let stateLabel;
+    if (!feed || feed.state === "unavailable") stateLabel = "Data unavailable";
+    else if (feed.state === "stale") stateLabel = "Feed stale";
+    else if (feed.state === "connected") stateLabel = "Feed connected";
+    else stateLabel = "Feed status unknown";
+    return dataMode === undefined ? stateLabel : stateLabel + " · " + dataModeLabel(dataMode);
+  }
+
+  const api = { getStatus, getMarkets, getHistory, formatAED, feedLabel, dataModeLabel };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.UAEMarketData = api;
 })(typeof globalThis !== "undefined" ? globalThis : window);

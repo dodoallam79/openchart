@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import net from "node:net";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const serverPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "server.mjs");
+
+async function freePort() {
+  const server = net.createServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const port = server.address().port;
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+
+test("gateway rejects unauthenticated ingestion and serves normalized snapshots", async (t) => {
+  const port = await freePort();
+  const token = "test-only-secret";
+  const child = spawn(process.execPath, [serverPath], {
+    env: { ...process.env, OPENCHART_GATEWAY_HOST: "127.0.0.1",
+      OPENCHART_GATEWAY_PORT: String(port), OPENCHART_INGEST_TOKEN: token },
+    stdio: "ignore",
+  });
+  t.after(() => child.kill("SIGTERM"));
+
+  const base = `http://127.0.0.1:${port}`;
+  let ready = false;
+  for (let i = 0; i < 40; i++) {
+    try {
+      const response = await fetch(base + "/health");
+      if (response.ok) { ready = true; break; }
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(ready, true, "gateway did not start");
+
+  const initial = await (await fetch(base + "/v1/status")).json();
+  assert.equal(initial.state, "unavailable");
+
+  const unauthorized = await fetch(base + "/internal/v1/events", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "trade" }),
+  });
+  assert.equal(unauthorized.status, 401);
+
+  const events = [
+    { type: "instrument", venue: "DFM", symbol: "TEST", provider: "test-feed",
+      exchangeTimeMs: 1790000000000, receiveTimeMs: Date.now(), sequence: 1,
+      name: "Test Issuer", currency: "AED", mic: "DFM", tickSize: 0.01, lotSize: 1 },
+    { type: "quote", venue: "DFM", symbol: "TEST", provider: "test-feed",
+      exchangeTimeMs: 1790000000001, receiveTimeMs: Date.now(), sequence: 1,
+      bid: 10.01, ask: 10.02, bidSize: 100, askSize: 200 },
+    { type: "trade", venue: "DFM", symbol: "TEST", provider: "test-feed",
+      exchangeTimeMs: 1790000000002, receiveTimeMs: Date.now(), sequence: 1,
+      price: 10.02, size: 50 },
+  ];
+  const accepted = await fetch(base + "/internal/v1/events", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify(events),
+  });
+  assert.equal(accepted.status, 202);
+  assert.equal((await accepted.json()).accepted, 3);
+
+  const snapshot = await (await fetch(base + "/v1/markets")).json();
+  assert.equal(snapshot.state, "connected");
+  assert.equal(snapshot.instruments[0].currency, "AED");
+  assert.equal(snapshot.quotes[0].ask, 10.02);
+  assert.equal(snapshot.trades[0].price, 10.02);
+
+  const outOfOrder = await fetch(base + "/internal/v1/events", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ ...events[2], sequence: 1 }),
+  });
+  assert.equal(outOfOrder.status, 422);
+});

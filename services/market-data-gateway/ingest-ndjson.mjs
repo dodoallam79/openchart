@@ -36,14 +36,14 @@ async function* readBoundedLines(stream) {
     while ((newline = pending.indexOf(0x0a)) !== -1) {
       const line = pending.subarray(0, newline);
       if (line.length > maxLineBytes) throw new Error("ndjson_line_too_large");
-      yield line.toString("utf8").replace(/\\r$/, "");
+      yield line.toString("utf8").replace(/\r$/, "");
       pending = pending.subarray(newline + 1);
     }
     if (pending.length > maxLineBytes) throw new Error("ndjson_line_too_large");
   }
   if (pending.length) {
     if (pending.length > maxLineBytes) throw new Error("ndjson_line_too_large");
-    yield pending.toString("utf8").replace(/\\r$/, "");
+    yield pending.toString("utf8").replace(/\r$/, "");
   }
 }
 

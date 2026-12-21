@@ -40,8 +40,11 @@ async function proxyMarketData(req, res, url) {
   return true;
 }
 
-const server = http.createServer((req, res) => {
-  const urlPath = (req.url || "/").split("?")[0];
+const server = http.createServer(async (req, res) => {
+  const requestUrl = new URL(req.url || "/", "http://localhost");
+  const urlPath = requestUrl.pathname;
+  if (await proxyMarketData(req, res, requestUrl)) return;
+
   if (urlPath === "/" || urlPath === "/index.html") {
     const html = fs.readFileSync(path.join(root, "docs", "index.html"), "utf8");
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
@@ -49,12 +52,10 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (urlPath === "/api/health") {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ status: "ok", mode: "dev-server" }));
+    sendJson(res, 200, { status: "ok", mode: "dev-server" });
     return;
   }
-  res.writeHead(404, { "Content-Type": "application/json" });
-  res.end(JSON.stringify({ error: "not_found" }));
+  sendJson(res, 404, { error: "not_found" });
 });
 
 server.listen(port, host, () => {

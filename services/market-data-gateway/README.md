@@ -12,6 +12,7 @@ Requires Node.js 18 or later.
 OPENCHART_INGEST_TOKEN='use-a-long-random-secret' \
 OPENCHART_GATEWAY_HOST=127.0.0.1 \
 OPENCHART_GATEWAY_PORT=8091 \
+OPENCHART_GATEWAY_STATE_FILE='./var/market-state.json' \
 node services/market-data-gateway/server.mjs
 ```
 

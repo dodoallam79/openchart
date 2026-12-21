@@ -7,12 +7,18 @@
  * to OpenChart. No synthetic prices or order-book levels are generated here.
  */
 import http from "node:http";
+import fs from "node:fs/promises";
+import path from "node:path";
 
 const host = process.env.OPENCHART_GATEWAY_HOST || "127.0.0.1";
 const port = Number(process.env.OPENCHART_GATEWAY_PORT || 8091);
 const ingestToken = process.env.OPENCHART_INGEST_TOKEN || "";
 const maxBodyBytes = 256 * 1024;
 const maxAgeMs = 30_000;
+const stateFile = process.env.OPENCHART_GATEWAY_STATE_FILE ? path.resolve(process.env.OPENCHART_GATEWAY_STATE_FILE) : "";
+let persistenceState = stateFile ? "loading" : "disabled";
+let lastPersistAt = null;
+let persistQueue = Promise.resolve();
 
 const instruments = new Map();
 const quotes = new Map();
@@ -22,6 +28,66 @@ const sequences = new Map();
 const lastMarketEventAtByKey = new Map();
 let lastEventAt = null;
 let lastProvider = null;
+
+function serializeState() {
+  return JSON.stringify({
+    version: 1,
+    instruments: [...instruments.entries()],
+    quotes: [...quotes.entries()],
+    trades: [...trades.entries()],
+    history: [...history.entries()],
+    sequences: [...sequences.entries()],
+    lastMarketEventAtByKey: [...lastMarketEventAtByKey.entries()],
+    lastEventAt,
+    lastProvider,
+  });
+}
+
+async function persistState() {
+  if (!stateFile) return { state: "disabled", lastPersistAt: null };
+  const snapshot = serializeState();
+  const write = async () => {
+    const temporaryFile = stateFile + "." + process.pid + ".tmp";
+    await fs.mkdir(path.dirname(stateFile), { recursive: true });
+    await fs.writeFile(temporaryFile, snapshot, { encoding: "utf8", mode: 0o600 });
+    await fs.rename(temporaryFile, stateFile);
+  };
+  persistQueue = persistQueue.catch(() => {}).then(write);
+  try {
+    await persistQueue;
+    persistenceState = "saved";
+    lastPersistAt = Date.now();
+    return { state: persistenceState, lastPersistAt };
+  } catch (_) {
+    persistenceState = "error";
+    return { state: persistenceState, lastPersistAt };
+  }
+}
+
+async function restoreState() {
+  if (!stateFile) return;
+  try {
+    const saved = JSON.parse(await fs.readFile(stateFile, "utf8"));
+    if (!saved || saved.version !== 1) throw new Error("unsupported_state_version");
+    for (const [key, value] of saved.instruments || []) instruments.set(key, value);
+    for (const [key, value] of saved.quotes || []) quotes.set(key, value);
+    for (const [key, value] of saved.trades || []) trades.set(key, value);
+    for (const [key, value] of saved.history || []) {
+      if (Array.isArray(value)) history.set(key, value.slice(-5000));
+    }
+    for (const [key, value] of saved.sequences || []) sequences.set(key, value);
+    for (const [key, value] of saved.lastMarketEventAtByKey || []) lastMarketEventAtByKey.set(key, value);
+    lastEventAt = Number.isSafeInteger(saved.lastEventAt) ? saved.lastEventAt : null;
+    lastProvider = typeof saved.lastProvider === "string" ? saved.lastProvider : null;
+    persistenceState = "saved";
+  } catch (error) {
+    if (error.code === "ENOENT") persistenceState = "ready";
+    else {
+      persistenceState = "error";
+      console.error("OpenChart gateway state restore failed:", error.message);
+    }
+  }
+}
 
 function json(res, status, value) {
   const body = JSON.stringify(value);
@@ -176,6 +242,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/v1/status") {
     return json(res, 200, { ...freshness(), provider: lastProvider, lastEventAt,
+      persistence: { state: persistenceState, lastPersistAt },
       venues: { DFM: venueFreshness("DFM"), ADX: venueFreshness("ADX") } });
   }
   if (req.method === "GET" && url.pathname === "/v1/history") {
@@ -217,9 +284,12 @@ const server = http.createServer(async (req, res) => {
       }
       const results = events.map(applyEvent);
       const rejected = results.filter((r) => !r.ok);
+      const accepted = results.length - rejected.length;
+      const persistence = accepted ? await persistState() : { state: persistenceState, lastPersistAt };
       return json(res, rejected.length ? 422 : 202, {
-        accepted: results.length - rejected.length,
+        accepted,
         rejected,
+        persistence,
         ...freshness(),
       });
     } catch (error) {
@@ -230,6 +300,7 @@ const server = http.createServer(async (req, res) => {
   return json(res, 404, { error: "not_found" });
 });
 
+await restoreState();
 server.listen(port, host, () => {
   console.log("OpenChart market-data gateway listening on http://" + host + ":" + port);
 });

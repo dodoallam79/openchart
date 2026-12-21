@@ -58,10 +58,10 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
       name: "Test Issuer", currency: "AED", mic: "DFM", tickSize: 0.01, lotSize: 1 },
     { type: "quote", venue: "DFM", symbol: "TEST", provider: "test-feed",
       exchangeTimeMs: 1790000000001, receiveTimeMs: Date.now(), sequence: 1,
-      bid: 10.01, ask: 10.02, bidSize: 100, askSize: 200 },
+      bid: 10.01, ask: 10.02, bidSize: 100, askSize: 200, dataMode: "real_time" },
     { type: "trade", venue: "DFM", symbol: "TEST", provider: "test-feed",
       exchangeTimeMs: 1790000000002, receiveTimeMs: Date.now(), sequence: 1,
-      price: 10.02, size: 50 },
+      price: 10.02, size: 50, dataMode: "delayed" },
   ];
   const accepted = await fetch(base + "/internal/v1/events", {
     method: "POST",
@@ -75,7 +75,9 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   assert.equal(snapshot.state, "connected");
   assert.equal(snapshot.instruments[0].currency, "AED");
   assert.equal(snapshot.quotes[0].ask, 10.02);
+  assert.equal(snapshot.quotes[0].dataMode, "real_time");
   assert.equal(snapshot.trades[0].price, 10.02);
+  assert.equal(snapshot.trades[0].dataMode, "delayed");
   const venueStatus = await (await fetch(base + "/v1/status")).json();
   assert.equal(venueStatus.venues.DFM.state, "connected");
   assert.equal(venueStatus.venues.ADX.state, "unavailable");
@@ -114,6 +116,13 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
     body: JSON.stringify({ ...events[0], symbol: "BAD", currency: "USD", sequence: 1 }),
   });
   assert.equal(wrongCurrency.status, 422, "UAE equity instrument reference data must be AED");
+  const invalidDataMode = await fetch(base + "/internal/v1/events", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ ...events[2], provider: "mode-test", sequence: 1, dataMode: "instant" }),
+  });
+  assert.equal(invalidDataMode.status, 422, "unrecognized provider timing labels must be rejected");
+
 
   const persistedStatus = await (await fetch(base + "/v1/status")).json();
   assert.equal(persistedStatus.persistence.state, "saved");
@@ -138,6 +147,7 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   const restored = await (await fetch(base + "/v1/markets")).json();
   assert.equal(restored.instruments.length, 1);
   assert.equal(restored.quotes[0].ask, 10.02);
+  assert.equal(restored.quotes[0].dataMode, "real_time");
   const restoredHistory = await (await fetch(base + "/v1/history?venue=DFM&symbol=TEST&timeframe=1d")).json();
   assert.equal(restoredHistory.bars.length, 1, "OHLCV history survives process restart");
 });

@@ -71,6 +71,9 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   assert.equal(snapshot.instruments[0].currency, "AED");
   assert.equal(snapshot.quotes[0].ask, 10.02);
   assert.equal(snapshot.trades[0].price, 10.02);
+  const venueStatus = await (await fetch(base + "/v1/status")).json();
+  assert.equal(venueStatus.venues.DFM.state, "connected");
+  assert.equal(venueStatus.venues.ADX.state, "unavailable");
 
   const bar = { type: "bar", venue: "DFM", symbol: "TEST", provider: "test-feed",
     exchangeTimeMs: 1790000000100, receiveTimeMs: Date.now(), sequence: 1,

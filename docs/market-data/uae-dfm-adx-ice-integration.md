@@ -41,10 +41,11 @@ Every normalized market event should preserve:
 - venue: DFM or ADX
 - venue instrument identifier and display symbol
 - event type: trade, quote, status, or depth update
-- exchange event timestamp and receive timestamp (UTC)
+- native exchange event timestamp, ICE system timestamp in UTC when supplied, and gateway receive timestamp as three separate values
 - price and quantity, with the provider's precision preserved
 - source/provider identifier
 - sequence number when supplied by the feed
+- instrument status and normalized market phase (auction, continuous, etc.)
 - entitlement/delay classification
 - stale/disconnected state
 

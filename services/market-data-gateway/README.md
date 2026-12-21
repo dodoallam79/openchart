@@ -20,8 +20,9 @@ Keep the service on a private interface. Do not expose the ingest endpoint publi
 ## Read endpoints
 
 - `GET /health` — process health only; does not mean market data is connected.
-- `GET /v1/status` — `unavailable`, `connected`, or `stale` based on the latest accepted event.
-- `GET /v1/markets` — current instrument, quote, and last-trade snapshots plus freshness.\n- `GET /v1/history?venue=DFM&symbol=...&timeframe=1d&limit=300` — stored OHLCV bars (up to 1,000 returned; 5,000 retained per series).
+- `GET /v1/status` — overall freshness plus independent DFM and ADX feed states.
+- `GET /v1/markets` — current instrument, quote, and last-trade snapshots with per-instrument freshness.
+- `GET /v1/history?venue=DFM&symbol=...&timeframe=1d&limit=300` — stored OHLCV bars (up to 1,000 returned; 5,000 retained per series).
 
 The current implementation stores snapshots and OHLCV bars in memory. Restarting the process clears them. A same-origin proxy is available in the Node development server at `/api/market-data/status`, `/api/market-data/markets`, and `/api/market-data/history`; the chart UI and native Rattle server are not yet wired to these routes.
 
@@ -35,7 +36,7 @@ Body may be one event or an array of up to 500 events. Each event requires:
 
 ```json
 {
-  "type": "instrument | quote | trade",
+  "type": "instrument | quote | trade | bar",
   "venue": "DFM | ADX",
   "symbol": "provider exchange symbol",
   "provider": "provider product identifier",
@@ -45,11 +46,13 @@ Body may be one event or an array of up to 500 events. Each event requires:
 }
 ```
 
-Instrument fields: `name`, `currency`, `mic`, `tickSize`, `lotSize`; optional `status`.\n\nBar fields: `timeframe` (`1m`, `5m`, `15m`, `30m`, `1h`, `1d`), `barTimeMs`, `open`, `high`, `low`, `close`, `volume`. Repeated updates for the same bar timestamp replace that bar; returned bars are sorted by timestamp.
+Instrument fields: `name`, `currency`, `mic`, `tickSize`, `lotSize`; optional `status`.
 
 Quote fields: `bid`, `ask`; optional `bidSize`, `askSize`.
 
 Trade fields: `price`, `size`.
+
+Bar fields: `timeframe` (`1m`, `5m`, `15m`, `30m`, `1h`, `1d`), `barTimeMs`, `open`, `high`, `low`, `close`, `volume`. Repeated updates for the same bar timestamp replace that bar; returned bars are sorted by timestamp.
 
 Timestamps are Unix milliseconds. Sequence numbers are checked independently for each venue/symbol/event type. Duplicate or out-of-order events are rejected. Provider-native precision and event semantics must be mapped by the licensed bridge; this gateway does not infer them.
 

@@ -55,6 +55,22 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, { status: "ok", mode: "dev-server" });
     return;
   }
+  if (urlPath === "/uae.html" || urlPath === "/uae-market-data.js") {
+    const filePath = urlPath === "/uae.html"
+      ? path.join(root, "web", "uae.html")
+      : path.join(root, "web", "uae-market-data.js");
+    const contentType = urlPath.endsWith(".js")
+      ? "text/javascript; charset=utf-8"
+      : "text/html; charset=utf-8";
+    try {
+      const body = fs.readFileSync(filePath);
+      res.writeHead(200, { "Content-Type": contentType, "Cache-Control": "no-store" });
+      res.end(body);
+    } catch (_) {
+      sendJson(res, 404, { error: "not_found" });
+    }
+    return;
+  }
   sendJson(res, 404, { error: "not_found" });
 });
 

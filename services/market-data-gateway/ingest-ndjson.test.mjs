@@ -97,7 +97,7 @@ test("NDJSON bridge rejects oversized input lines before JSON parsing", async ()
   });
   let stderr = "";
   child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
-  child.stdin.end("x".repeat(32 * 1024 + 1) + "\\n");
+  child.stdin.end("x".repeat(32 * 1024 + 1) + "\n");
   const [code] = await once(child, "close");
   assert.equal(code, 1);
   assert.match(stderr, /ndjson_line_too_large/);

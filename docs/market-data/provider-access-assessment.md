@@ -53,3 +53,13 @@ The gateway now accepts an optional `dataMode` on quote, trade, and bar events:
 The value must come from the provider's documented entitlement/feed metadata. An adapter must not set `real_time` based on a local polling interval or a fresh receive timestamp. The dashboard labels it "Provider-declared real-time" to make the provenance explicit. Freshness (connected/stale/unavailable) and data delay classification are independent properties.
 
 The field is backward compatible with older persisted version-1 snapshots that do not contain `dataMode`; those records remain classified as unspecified.
+
+## MCP transport implementation status
+
+The repository now contains a provider-neutral Streamable HTTP client and a read-only probe at `services/market-data-gateway/mcp-probe.mjs`. It performs MCP initialization, session/protocol header handling, tool discovery, and supports JSON or SSE responses. The DFM URL is set to the endpoint published on DFM's official MCP page. The ADX endpoint is intentionally not hard-coded: the public ADX features page documents its hosted endpoint and authentication model, but the exact endpoint and credential header must come from the account's access configuration.
+
+This is not yet a production data adapter:
+- DFM documents sign-in through DFM; the probe currently supports configured header credentials and does not implement the browser OAuth authorization flow.
+- ADX requires an API key or enterprise-approved authentication; no customer key, exact endpoint, or entitlement is present.
+- The client can discover tool names and schemas, but tool-specific response mapping into normalized quote/trade/bar events must wait until authenticated tool schemas and sample responses are available.
+- The environment used for development could not resolve the DFM hostname (`EAI_AGAIN`), so no live MCP handshake was completed. Mock-server protocol tests passed; they do not prove exchange connectivity.

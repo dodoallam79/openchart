@@ -93,7 +93,8 @@ async function restoreState() {
     const validStoredInstrument = (key, value) => validStoredBase(key, value)
       && validText(value.name, 160) && value.currency === "AED"
       && validText(value.mic, 8) && Number.isFinite(value.tickSize) && value.tickSize > 0
-      && Number.isFinite(value.lotSize) && value.lotSize > 0;
+      && Number.isFinite(value.lotSize) && value.lotSize > 0
+      && (value.marketPhase === undefined || (typeof value.marketPhase === "string" && value.marketPhase.length <= 32));
     const validStoredQuote = (key, value) => validStoredBase(key, value)
       && Number.isFinite(value.bid) && value.bid >= 0
       && Number.isFinite(value.ask) && value.ask >= value.bid
@@ -215,6 +216,7 @@ function applyEvent(event) {
       currency: event.currency, mic: event.mic,
       tickSize: event.tickSize, lotSize: event.lotSize,
       status: validText(event.status, 32) ? event.status : "unknown",
+      marketPhase: validText(event.marketPhase, 32) ? event.marketPhase : "unknown",
       exchangeTimeMs: event.exchangeTimeMs, receiveTimeMs: event.receiveTimeMs,
       provider: event.provider, sequence: event.sequence,
     });

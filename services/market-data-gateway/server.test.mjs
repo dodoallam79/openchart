@@ -54,14 +54,14 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
 
   const events = [
     { type: "instrument", venue: "DFM", symbol: "TEST", provider: "test-feed",
-      exchangeTimeMs: 1790000000000, providerTimeMs: 1790000000005, receiveTimeMs: Date.now(), sequence: 1,
-      name: "Test Issuer", currency: "AED", mic: "DFM", tickSize: 0.01, lotSize: 1,
+      exchangeTimeMs: 1790000000000, providerTimeMs: 1790000000005, receiveTimeMs: 1, sequence: 1,
+      name: "Émetteur Test", currency: "AED", mic: "DFM", tickSize: 0.01, lotSize: 1,
       status: "normal", marketPhase: "continuous" },
     { type: "quote", venue: "DFM", symbol: "TEST", provider: "test-feed",
-      exchangeTimeMs: 1790000000001, providerTimeMs: 1790000000006, receiveTimeMs: Date.now(), sequence: 1,
+      exchangeTimeMs: 1790000000001, providerTimeMs: 1790000000006, receiveTimeMs: 1, sequence: 1,
       bid: 10.01, ask: 10.02, bidSize: 100, askSize: 200, dataMode: "real_time" },
     { type: "trade", venue: "DFM", symbol: "TEST", provider: "test-feed",
-      exchangeTimeMs: 1790000000002, providerTimeMs: 1790000000007, receiveTimeMs: Date.now(), sequence: 1,
+      exchangeTimeMs: 1790000000002, providerTimeMs: 1790000000007, receiveTimeMs: 1, sequence: 1,
       price: 10.02, size: 50, dataMode: "delayed" },
   ];
   const accepted = await fetch(base + "/internal/v1/events", {
@@ -75,6 +75,8 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   const snapshot = await (await fetch(base + "/v1/markets")).json();
   assert.equal(snapshot.state, "connected");
   assert.equal(snapshot.instruments[0].currency, "AED");
+  assert.equal(snapshot.instruments[0].name, "Émetteur Test");
+  assert.ok(snapshot.quotes[0].receiveTimeMs > 1_000_000_000_000, "gateway assigns its own receipt timestamp");
   assert.equal(snapshot.instruments[0].status, "normal");
   assert.equal(snapshot.instruments[0].marketPhase, "continuous");
   assert.equal(snapshot.instruments[0].providerTimeMs, 1790000000005);
@@ -82,6 +84,7 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   assert.equal(snapshot.quotes[0].dataMode, "real_time");
   assert.equal(snapshot.quotes[0].providerTimeMs, 1790000000006);
   assert.equal(snapshot.trades[0].price, 10.02);
+  assert.ok(snapshot.trades[0].receiveTimeMs > 1_000_000_000_000);
   assert.equal(snapshot.trades[0].dataMode, "delayed");
   assert.equal(snapshot.trades[0].providerTimeMs, 1790000000007);
   const venueStatus = await (await fetch(base + "/v1/status")).json();
@@ -91,7 +94,7 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   assert.equal(venueStatus.venues.ADX.provider, null);
 
   const bar = { type: "bar", venue: "DFM", symbol: "TEST", provider: "test-feed",
-    exchangeTimeMs: 1790000000100, providerTimeMs: 1790000000105, receiveTimeMs: Date.now(), sequence: 1,
+    exchangeTimeMs: 1790000000100, providerTimeMs: 1790000000105, receiveTimeMs: 1, sequence: 1,
     timeframe: "1d", barTimeMs: 1790000000000, open: 10, high: 10.5,
     low: 9.9, close: 10.2, volume: 1000, dataMode: "historical" };
   const barIngest = await fetch(base + "/internal/v1/events", {
@@ -138,14 +141,14 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
     method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
     body: JSON.stringify({ type: "trade", venue: "DFM", symbol: "TEST", provider: "test-feed",
       exchangeTimeMs: 1790000000200, providerTimeMs: "not-a-timestamp",
-      receiveTimeMs: Date.now(), sequence: 4, price: 10.03, size: 1 }),
+      receiveTimeMs: 1, sequence: 4, price: 10.03, size: 1 }),
   });
   assert.equal(invalidProviderTime.status, 422, "invalid ICE provider timestamps must be rejected");
 
   const invalidMarketPhase = await fetch(base + "/internal/v1/events", {
     method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
     body: JSON.stringify({ type: "instrument", venue: "ADX", symbol: "TEST2", provider: "test-feed",
-      exchangeTimeMs: 1790000000300, receiveTimeMs: Date.now(), sequence: 1,
+      exchangeTimeMs: 1790000000300, receiveTimeMs: 1, sequence: 1,
       name: "Test Issuer 2", currency: "AED", mic: "ADX", tickSize: 0.01, lotSize: 1,
       marketPhase: { malformed: true } }),
   });

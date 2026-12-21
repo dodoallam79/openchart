@@ -88,6 +88,7 @@ async function restoreState() {
       && validText(value.provider, 80)
       && Number.isSafeInteger(value.exchangeTimeMs) && value.exchangeTimeMs > 0
       && Number.isSafeInteger(value.receiveTimeMs) && value.receiveTimeMs > 0
+      && (value.providerTimeMs === undefined || (Number.isSafeInteger(value.providerTimeMs) && value.providerTimeMs > 0))
       && Number.isSafeInteger(value.sequence) && value.sequence >= 0
       && (value.dataMode === undefined || DATA_MODES.includes(value.dataMode));
     const validStoredInstrument = (key, value) => validStoredBase(key, value)
@@ -217,8 +218,8 @@ function applyEvent(event) {
       tickSize: event.tickSize, lotSize: event.lotSize,
       status: validText(event.status, 32) ? event.status : "unknown",
       marketPhase: validText(event.marketPhase, 32) ? event.marketPhase : "unknown",
-      exchangeTimeMs: event.exchangeTimeMs, receiveTimeMs: event.receiveTimeMs,
-      provider: event.provider, sequence: event.sequence,
+      exchangeTimeMs: event.exchangeTimeMs, providerTimeMs: event.providerTimeMs,
+      receiveTimeMs: event.receiveTimeMs, provider: event.provider, sequence: event.sequence,
     });
   } else if (event.type === "quote") {
     if (!Number.isFinite(event.bid) || !Number.isFinite(event.ask)
@@ -229,8 +230,8 @@ function applyEvent(event) {
       venue: event.venue, symbol: event.symbol, bid: event.bid, ask: event.ask,
       bidSize: Number.isFinite(event.bidSize) && event.bidSize >= 0 ? event.bidSize : null,
       askSize: Number.isFinite(event.askSize) && event.askSize >= 0 ? event.askSize : null,
-      exchangeTimeMs: event.exchangeTimeMs, receiveTimeMs: event.receiveTimeMs,
-      provider: event.provider, sequence: event.sequence, dataMode,
+      exchangeTimeMs: event.exchangeTimeMs, providerTimeMs: event.providerTimeMs,
+      receiveTimeMs: event.receiveTimeMs, provider: event.provider, sequence: event.sequence, dataMode,
     });
   } else if (event.type === "bar") {
     if (!validText(event.timeframe, 8) || !["1m", "5m", "15m", "30m", "1h", "1d"].includes(event.timeframe)
@@ -249,7 +250,8 @@ function applyEvent(event) {
     const bar = { venue: event.venue, symbol: event.symbol, timeframe: event.timeframe,
       time: event.barTimeMs, open: event.open, high: event.high, low: event.low,
       close: event.close, volume: event.volume, exchangeTimeMs: event.exchangeTimeMs,
-      receiveTimeMs: event.receiveTimeMs, provider: event.provider, sequence: event.sequence, dataMode };
+      providerTimeMs: event.providerTimeMs, receiveTimeMs: event.receiveTimeMs,
+      provider: event.provider, sequence: event.sequence, dataMode };
     const existing = bars.findIndex((item) => item.time === bar.time);
     if (existing >= 0) bars[existing] = bar;
     else bars.push(bar);
@@ -263,8 +265,8 @@ function applyEvent(event) {
     }
     trades.set(key, {
       venue: event.venue, symbol: event.symbol, price: event.price, size: event.size,
-      exchangeTimeMs: event.exchangeTimeMs, receiveTimeMs: event.receiveTimeMs,
-      provider: event.provider, sequence: event.sequence, dataMode,
+      exchangeTimeMs: event.exchangeTimeMs, providerTimeMs: event.providerTimeMs,
+      receiveTimeMs: event.receiveTimeMs, provider: event.provider, sequence: event.sequence, dataMode,
     });
   } else {
     return { ok: false, error: "unsupported_event_type" };

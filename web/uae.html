@@ -86,7 +86,7 @@ function renderMarkets(data){
 async function refresh(){
  try{
   const status=await UAEMarketData.getStatus();stateCard("DFM",status.venues&&status.venues.DFM);stateCard("ADX",status.venues&&status.venues.ADX);
-  const data=await UAEMarketData.getMarkets();renderMarkets(data);$("updated").textContent="Updated "+new Date().toLocaleTimeString();
+  const data=await UAEMarketData.getMarkets();marketSnapshot=data;renderMarkets(marketSnapshot);$("updated").textContent="Updated "+new Date().toLocaleTimeString();
  }catch(err){stateCard("DFM",{state:"unavailable"});stateCard("ADX",{state:"unavailable"});$("updated").textContent="Gateway unavailable";renderMarkets({instruments:[]})}
 }
 async function loadHistory(){

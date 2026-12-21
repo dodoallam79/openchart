@@ -4,7 +4,7 @@
 (function (root) {
   "use strict";
 
-  const BASE = "/api/market-data";
+  const BASE = "api/market-data";
 
   async function request(path, fetchImpl) {
     const fetcher = fetchImpl || root.fetch;

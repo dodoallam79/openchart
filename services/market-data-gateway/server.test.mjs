@@ -54,14 +54,14 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
 
   const events = [
     { type: "instrument", venue: "DFM", symbol: "TEST", provider: "test-feed",
-      exchangeTimeMs: 1790000000000, receiveTimeMs: Date.now(), sequence: 1,
+      exchangeTimeMs: 1790000000000, providerTimeMs: 1790000000005, receiveTimeMs: Date.now(), sequence: 1,
       name: "Test Issuer", currency: "AED", mic: "DFM", tickSize: 0.01, lotSize: 1,
       status: "normal", marketPhase: "continuous" },
     { type: "quote", venue: "DFM", symbol: "TEST", provider: "test-feed",
-      exchangeTimeMs: 1790000000001, receiveTimeMs: Date.now(), sequence: 1,
+      exchangeTimeMs: 1790000000001, providerTimeMs: 1790000000006, receiveTimeMs: Date.now(), sequence: 1,
       bid: 10.01, ask: 10.02, bidSize: 100, askSize: 200, dataMode: "real_time" },
     { type: "trade", venue: "DFM", symbol: "TEST", provider: "test-feed",
-      exchangeTimeMs: 1790000000002, receiveTimeMs: Date.now(), sequence: 1,
+      exchangeTimeMs: 1790000000002, providerTimeMs: 1790000000007, receiveTimeMs: Date.now(), sequence: 1,
       price: 10.02, size: 50, dataMode: "delayed" },
   ];
   const accepted = await fetch(base + "/internal/v1/events", {
@@ -77,16 +77,19 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   assert.equal(snapshot.instruments[0].currency, "AED");
   assert.equal(snapshot.instruments[0].status, "normal");
   assert.equal(snapshot.instruments[0].marketPhase, "continuous");
+  assert.equal(snapshot.instruments[0].providerTimeMs, 1790000000005);
   assert.equal(snapshot.quotes[0].ask, 10.02);
   assert.equal(snapshot.quotes[0].dataMode, "real_time");
+  assert.equal(snapshot.quotes[0].providerTimeMs, 1790000000006);
   assert.equal(snapshot.trades[0].price, 10.02);
   assert.equal(snapshot.trades[0].dataMode, "delayed");
+  assert.equal(snapshot.trades[0].providerTimeMs, 1790000000007);
   const venueStatus = await (await fetch(base + "/v1/status")).json();
   assert.equal(venueStatus.venues.DFM.state, "connected");
   assert.equal(venueStatus.venues.ADX.state, "unavailable");
 
   const bar = { type: "bar", venue: "DFM", symbol: "TEST", provider: "test-feed",
-    exchangeTimeMs: 1790000000100, receiveTimeMs: Date.now(), sequence: 1,
+    exchangeTimeMs: 1790000000100, providerTimeMs: 1790000000105, receiveTimeMs: Date.now(), sequence: 1,
     timeframe: "1d", barTimeMs: 1790000000000, open: 10, high: 10.5,
     low: 9.9, close: 10.2, volume: 1000, dataMode: "historical" };
   const barIngest = await fetch(base + "/internal/v1/events", {
@@ -99,6 +102,7 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   assert.equal(history.bars.length, 1);
   assert.equal(history.bars[0].close, 10.2);
   assert.equal(history.dataMode, "historical");
+  assert.equal(history.bars[0].providerTimeMs, 1790000000105);
   assert.equal(history.bars[0].dataMode, "historical");
 
   const outOfOrder = await fetch(base + "/internal/v1/events", {

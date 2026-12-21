@@ -85,7 +85,7 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   const bar = { type: "bar", venue: "DFM", symbol: "TEST", provider: "test-feed",
     exchangeTimeMs: 1790000000100, receiveTimeMs: Date.now(), sequence: 1,
     timeframe: "1d", barTimeMs: 1790000000000, open: 10, high: 10.5,
-    low: 9.9, close: 10.2, volume: 1000 };
+    low: 9.9, close: 10.2, volume: 1000, dataMode: "historical" };
   const barIngest = await fetch(base + "/internal/v1/events", {
     method: "POST",
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },
@@ -95,6 +95,8 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   const history = await (await fetch(base + "/v1/history?venue=DFM&symbol=TEST&timeframe=1d")) .json();
   assert.equal(history.bars.length, 1);
   assert.equal(history.bars[0].close, 10.2);
+  assert.equal(history.dataMode, "historical");
+  assert.equal(history.bars[0].dataMode, "historical");
 
   const outOfOrder = await fetch(base + "/internal/v1/events", {
     method: "POST",

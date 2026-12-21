@@ -19,9 +19,9 @@ test("history request encodes venue, symbol and timeframe", async () => {
 test("rejects invalid history inputs before making a request", async () => {
   let called = false;
   const fakeFetch = async () => { called = true; };
-  await assert.rejects(UAE.getHistory("NASDAQ", "ABC", "1d", 10, fakeFetch), /invalid_venue/);
-  await assert.rejects(UAE.getHistory("DFM", "ABC", "2m", 10, fakeFetch), /invalid_timeframe/);
-  await assert.rejects(UAE.getHistory("DFM", "ABC", "1d", 1001, fakeFetch), /invalid_limit/);
+  assert.throws(() => UAE.getHistory("NASDAQ", "ABC", "1d", 10, fakeFetch), /invalid_venue/);
+  assert.throws(() => UAE.getHistory("DFM", "ABC", "2m", 10, fakeFetch), /invalid_timeframe/);
+  assert.throws(() => UAE.getHistory("DFM", "ABC", "1d", 1001, fakeFetch), /invalid_limit/);
   assert.equal(called, false);
 });
 

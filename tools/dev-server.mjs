@@ -55,10 +55,8 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, { status: "ok", mode: "dev-server" });
     return;
   }
-  if (urlPath === "/uae.html" || urlPath === "/uae-market-data.js") {
-    const filePath = urlPath === "/uae.html"
-      ? path.join(root, "web", "uae.html")
-      : path.join(root, "web", "uae-market-data.js");
+  if (["/uae.html", "/uae-market-data.js", "/uae-market-calendar.js"].includes(urlPath)) {
+    const filePath = path.join(root, "web", path.basename(urlPath));
     const contentType = urlPath.endsWith(".js")
       ? "text/javascript; charset=utf-8"
       : "text/html; charset=utf-8";

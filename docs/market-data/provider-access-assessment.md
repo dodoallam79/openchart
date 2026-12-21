@@ -1,65 +1,88 @@
-# UAE market-data provider access assessment
+# ICE market-data access assessment for DFM and ADX
 
 Review date: 22 December 2026
 
-This document distinguishes public product information from capabilities that have not been verified through an authenticated customer integration. It is not evidence that OpenChart has access to either exchange.
+This assessment uses ICE's public exchange-coverage pages and product documentation. It does not establish that OpenChart has an ICE customer account, subscription, credentials, connectivity, or redistribution permission.
 
-## Decision summary
+## Selected integration path
 
-Keep the normalized gateway and provider-neutral event contract. Evaluate official exchange MCP services as a low-friction research/snapshot path, while retaining a licensed streaming vendor (ICE, Exegy, or another authorized distributor) as the candidate for continuous quote/trade delivery.
+Use ICE Consolidated Feed as the target normalized streaming source for both DFM and ADX. Keep ICE's customer-approved transport/API behind a server-side adapter. The adapter will normalize only entitled ICE events and pass them to the existing OpenChart gateway contract. Do not implement broker order routing.
 
-Do not treat an MCP tool endpoint as a streaming market-data feed unless its customer documentation explicitly provides subscription/push semantics, rate limits, timestamp/sequence guarantees, and redistribution rights. MCP tool calls may be useful for user-triggered snapshots, reference data, disclosures, and calendar queries; that is a different workload from a continuously refreshed terminal.
+## What ICE publicly confirms
 
-## Publicly documented options
-
-| Source | Publicly stated access | Publicly stated coverage | Integration assessment |
+| Venue | Publicly documented coverage | Data model and timing | Delivery choices |
 |---|---|---|---|
-| DFM MCP | Hosted MCP endpoint at `https://mcp.dfm.ae/v1/mcp`; DFM describes account sign-in and plan-based access | DFM lists 15 tools, including stock prices (live or delayed), market summary, indices, market depth, and trading calendar | Potential official DFM snapshot/research adapter. No public evidence reviewed here establishes a push/streaming subscription, stable machine-readable customer schema, or redistribution rights for this app. |
-| ADX MCP | Hosted ADX MCP endpoint; API key or enterprise-approved authentication | Market data, disclosures, corporate actions, historical series, and approved activity datasets | Potential official ADX snapshot/research adapter. Access is explicitly tied to plan and data entitlement. The public plans page describes a Starter tier with 100 calls/month, current or last-trading-day history, and real-time L1 for all instruments. This quota is not evidence of suitability for frequent polling of a dashboard. |
-| ICE | ICE Developer Portal lists DFM and ADX products and normalized/native delivery choices | DFM L1/L2 and depth; ADX native and normalized feed, with real-time, delayed, EOD and historical products | Candidate for continuous market data after customer documentation, credentials, entitlements, symbology mapping, and redistribution terms are obtained. |
-| Exegy Axiom | Exegy announced DFM and ADX coverage via XCAPI or MAMA APIs | Announcement states L1 and full-depth coverage | Alternative vendor to evaluate commercially and technically; no client protocol or account access is present in this repository. |
+| DFM | Streaming equities, futures and indices; Level 1 and Level 2 pricing; full market depth; settlement values; historical and end-of-day data. | ICE normalized symbols; native exchange timestamps and ICE UTC timestamps; normalized instrument status and market phase; Market By Price (MBP), Level 2. | ICE Consolidated Feed, ICE Consolidated History, ICE Data Files, ICE Connect; native delivery options are described on the product page. |
+| ADX | Native ADX feed via ICE Global Network and normalized data via ICE Consolidated Feed; historical tick and end-of-day summary files. | Real-time, delayed, EOD and historical classifications; native and UTC timestamps; normalized and native status/market phase; Market By Order (MBO), Level 3 depth. | ICE Consolidated Feed, ICE Consolidated History, ICE Data API, ICE Data Files, ICE Global Network, ICE Connect. |
 
-## Source links
+Official sources:
+- [ICE DFM coverage](https://developer.ice.com/fixed-income-data-services/catalog/dubai-financial-market-dfm)
+- [ICE ADX coverage](https://developer.ice.com/fixed-income-data-services/catalog/abu-dhabi-securities-exchange-adx)
+- [ICE Consolidated Feed overview and delivery options](https://www.ice.com/publicdocs/data/ICE_Consolidated_Feed.pdf)
+- [ICE connectivity and feeds](https://www.ice.com/fixed-income-data-services/access-and-delivery/connectivity-and-feeds)
 
-- DFM MCP overview: https://www.dfm.ae/investing/services/mcp
-- DFM authorized market-data providers: https://www.dfm.ae/the-exchange/market-information/marketdata-providers
-- ADX MCP features and authentication: https://www.adx.ae/market-data-services/model-context-protocol/adx-mcp-features
-- ADX MCP plans and published Starter limits: https://www.adx.ae/market-data-services/model-context-protocol/adx-mcp-plans
-- ICE ADX product: https://developer.ice.com/fixed-income-data-services/catalog/abu-dhabi-securities-exchange-adx
-- ICE DFM product: https://developer.ice.com/fixed-income-data-services/catalog/dubai-financial-market-dfm
-- Exegy Axiom announcement: https://www.exegy.com/market-data-coverage-middle-east/
+ICE's public Consolidated Feed brochure describes full-tick, conflated and delayed services, delivered through wire protocol, high-performance APIs (C++, Java, .NET), or a feed handler for Refinitiv Real-Time Distribution System. The brochure is general product material; it does not provide the customer-specific DFM/ADX connection parameters, schema package, credentials, or deployment instructions needed to write a working adapter.
 
-## Required checks before writing a production adapter
+A separate ICE Developer Center article describes a publish/subscribe API with asynchronous event listeners and Level 1/Level 2 streaming, but it is older Interactive Data Consolidated Feed documentation. Do not assume that API package is the correct current SDK for the DFM/ADX ICE Consolidated Feed entitlement until ICE confirms it for the account and selected product.
 
-1. Obtain the actual customer-facing endpoint and transport documentation.
-2. Confirm authentication flow and secret rotation requirements.
-3. Confirm the exact tools/fields available to the selected plan.
-4. Confirm request quotas, refresh frequency, concurrency, and historical depth.
-5. Confirm whether the product supports push/streaming or only request/response calls.
-6. Confirm timestamp timezone, precision, sequence/gap semantics, corrections, and symbol identifiers.
-7. Confirm exchange display, non-display, storage, and redistribution rights for this specific app and deployment.
-8. Test a sandbox or approved account before enabling the adapter.
+## Architecture in this repository
 
-## Gateway contract additions
+```text
+ICE DFM / ADX entitled feed
+        |
+        v
+ICE-supported SDK / wire protocol / feed handler
+        |
+        v
+Vendor-specific sidecar adapter (server-side)
+        |
+        | normalized NDJSON
+        v
+Existing authenticated NDJSON bridge
+        |
+        v
+OpenChart UAE market-data gateway
+        |
+        +--> read-only dashboard and historical bars
+        +--> per-venue freshness and provider timing labels
+```
 
-The gateway now accepts an optional `dataMode` on quote, trade, and bar events:
+The sidecar boundary is deliberate. The OpenChart Rattle server has not been verified to support ICE's required outbound TLS, socket, SDK, or feed-handler runtime. Do not embed vendor credentials or proprietary SDK binaries in browser code or the public repository.
 
-- `real_time`
-- `delayed`
-- `end_of_day`
-- `historical`
-- `unspecified` (default when the source does not provide a verified classification)
+## Data contract mapping
 
-The value must come from the provider's documented entitlement/feed metadata. An adapter must not set `real_time` based on a local polling interval or a fresh receive timestamp. The dashboard labels it "Provider-declared real-time" to make the provenance explicit. Freshness (connected/stale/unavailable) and data delay classification are independent properties.
+The current gateway accepts normalized instrument, quote, trade, and OHLCV bar events. An ICE adapter must map, from the licensed schema and without inference:
 
-The field is backward compatible with older persisted version-1 snapshots that do not contain `dataMode`; those records remain classified as unspecified.
+- ICE instrument identifier and native exchange symbol to a stable venue/symbol key;
+- venue code/MIC and instrument metadata, including tick size, lot size, currency and status;
+- trade price/size and BBO bid/ask with source precision preserved;
+- native exchange timestamp and ICE UTC/system timestamp separately;
+- provider sequence or message sequence when actually supplied;
+- provider entitlement/data mode (real-time, delayed, EOD or historical);
+- ICE market phase and instrument trading status;
+- reconnect, gap, recovery and correction semantics.
 
-## MCP transport implementation status
+DFM's published model is MBP Level 2; ADX's published model is MBO Level 3. The current gateway does not yet ingest depth messages or expose a depth endpoint. Do not flatten ADX MBO into DFM MBP or label either as available until the schema-specific mapping and entitlement are implemented and tested.
 
-The repository now contains a provider-neutral Streamable HTTP client and a read-only probe at `services/market-data-gateway/mcp-probe.mjs`. It performs MCP initialization, session/protocol header handling, tool discovery, and supports JSON or SSE responses. The DFM URL is set to the endpoint published on DFM's official MCP page. The ADX endpoint is intentionally not hard-coded: the public ADX features page documents its hosted endpoint and authentication model, but the exact endpoint and credential header must come from the account's access configuration.
+## Work that can be done before ICE customer documentation
 
-This is not yet a production data adapter:
-- DFM documents sign-in through DFM; the probe currently supports configured header credentials and does not implement the browser OAuth authorization flow.
-- ADX requires an API key or enterprise-approved authentication; no customer key, exact endpoint, or entitlement is present.
-- The client can discover tool names and schemas, but tool-specific response mapping into normalized quote/trade/bar events must wait until authenticated tool schemas and sample responses are available.
-- The environment used for development could not resolve the DFM hostname (`EAI_AGAIN`), so no live MCP handshake was completed. Mock-server protocol tests passed; they do not prove exchange connectivity.
+- Keep the existing authenticated gateway and NDJSON transport as the ingestion boundary.
+- Add protocol-neutral health, reconnect, sequence-gap and per-venue status reporting.
+- Extend the normalized event model for explicit market phase and depth only after the ICE field mapping is known.
+- Add fixture-driven contract tests from ICE-approved sample messages.
+- Keep all data read-only; no broker integration or order entry.
+
+## Customer-specific inputs still required
+
+A real ICE connection cannot be completed from public coverage pages alone. The actual ICE customer package is needed for:
+
+1. Exact product/SKU and DFM/ADX venue entitlements.
+2. Current SDK/API package, wire-protocol specification, or supported feed-handler details.
+3. Endpoint/region, network allowlists, TLS/certificates, authentication and connection lifecycle.
+4. Reference-data and market-data message schemas, symbology and venue mapping.
+5. Sequence, recovery, gap-fill, heartbeat and failover specifications.
+6. Real-time/delayed/EOD entitlements, instrument limits and depth permissions.
+7. Historical service interface and retention for the selected product.
+8. Display, non-display, storage and redistribution permissions for this application and deployment.
+
+Until those materials and a permitted test connection exist, the repository can be made adapter-ready but cannot truthfully report an ICE connection. Never insert sample or synthetic values into production market views.

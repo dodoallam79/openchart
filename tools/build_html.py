@@ -19,8 +19,8 @@ for rel in ("crates/server/src/assets/terminal.html", "docs/index.html"):
     print(f"wrote {rel} ({size_kb:.1f} KB)")
 
 # Publish the separate, read-only UAE market dashboard alongside the GitHub Pages demo.
-for rel in ("docs/uae.html", "docs/uae-market-data.js"):
-    source = root / ("web/uae.html" if rel.endswith(".html") else "web/uae-market-data.js")
+for rel in ("docs/uae.html", "docs/uae-market-data.js", "docs/uae-market-calendar.js"):
+    source = root / ("web/uae.html" if rel.endswith(".html") else "web/uae-market-data.js" if rel.endswith("data.js") else "web/uae-market-calendar.js")
     out = root / rel
     out.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
     print(f"copied {rel}")

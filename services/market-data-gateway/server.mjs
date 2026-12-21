@@ -50,6 +50,7 @@ async function persistState() {
     const temporaryFile = stateFile + "." + process.pid + ".tmp";
     await fs.mkdir(path.dirname(stateFile), { recursive: true });
     await fs.writeFile(temporaryFile, snapshot, { encoding: "utf8", mode: 0o600 });
+    await fs.chmod(temporaryFile, 0o600);
     await fs.rename(temporaryFile, stateFile);
   };
   persistQueue = persistQueue.catch(() => {}).then(write);

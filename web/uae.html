@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenChart | UAE Markets</title>
+<style>
+:root{color-scheme:light;--ink:#182230;--muted:#667085;--line:#e4e7ec;--panel:#fff;--bg:#f5f7fa;--blue:#175cd3;--green:#067647;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+header{height:64px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(20px,calc((100vw - 1180px)/2))}
+.brand{font-weight:750;font-size:17px;letter-spacing:-.3px}.brand span{color:var(--blue)}.tag{font-size:11px;color:var(--muted);background:#f2f4f7;padding:5px 9px;border-radius:20px}
+main{max-width:1180px;margin:28px auto;padding:0 20px}.intro{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px}.intro h1{font-size:25px;letter-spacing:-.6px;margin:0 0 4px}.intro p{margin:0;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:17px}.panel h2{font-size:14px;margin:0 0 12px}.status{display:flex;align-items:center;gap:9px;font-weight:650}.dot{width:9px;height:9px;border-radius:50%;background:#98a2b3}.dot.connected{background:#12b76a}.dot.stale{background:#f79009}
+.meta{font-size:12px;color:var(--muted);margin-top:4px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:var(--muted);font-size:11px;font-weight:650;letter-spacing:.04em;padding:10px 9px;border-bottom:1px solid var(--line)}td{padding:11px 9px;border-bottom:1px solid #f0f1f3;font-variant-numeric:tabular-nums}tr:last-child td{border-bottom:0}tbody tr[data-symbol]{cursor:pointer}tbody tr[data-symbol]:hover{background:#f8faff}.symbol{font-weight:700}.sub{font-size:11px;color:var(--muted)}.empty{text-align:center;color:var(--muted);padding:26px}
+.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:10px}select,button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;color:var(--ink)}button{cursor:pointer;color:var(--blue);font-weight:650}.notice{font-size:12px;color:var(--muted);margin-top:12px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}.intro{align-items:flex-start;flex-direction:column}header{padding:0 16px}main{padding:0 12px;margin:18px auto}.panel{padding:13px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><span>◈</span> OpenChart</div><div class="tag">READ-ONLY · UAE EQUITIES</div></header>
+<main>
+<section class="intro"><div><h1>UAE Markets</h1><p>Dubai Financial Market (DFM) and Abu Dhabi Securities Exchange (ADX)</p></div><div class="tag" id="updated">Checking feed status…</div></section>
+<section class="grid">
+<div class="panel"><h2>DFM feed</h2><div class="status"><span class="dot" id="dfm-dot"></span><span id="dfm-state">Checking</span></div><div class="meta" id="dfm-meta">Waiting for gateway response</div></div>
+<div class="panel"><h2>ADX feed</h2><div class="status"><span class="dot" id="adx-dot"></span><span id="adx-state">Checking</span></div><div class="meta" id="adx-meta">Waiting for gateway response</div></div>
+</section>
+<section class="panel" style="margin-bottom:16px"><h2>Market instruments & quotes</h2><div class="table-wrap"><table><thead><tr><th>VENUE</th><th>SYMBOL</th><th>ISSUER</th><th>BID (AED)</th><th>ASK (AED)</th><th>LAST (AED)</th><th>FEED</th></tr></thead><tbody id="markets"><tr><td colspan="7" class="empty">No market data received. This screen does not generate sample prices.</td></tr></tbody></table></div><div class="notice">Select an instrument row to load available historical candles. Quote and trade values are shown only when supplied by the configured market-data provider.</div></section>
+<section class="panel"><h2 id="history-title">Historical OHLCV</h2><div class="toolbar"><label for="timeframe">Timeframe</label><select id="timeframe"><option>1d</option><option>1h</option><option>30m</option><option>15m</option><option>5m</option><option>1m</option></select><button id="load-history" disabled>Load history</button><span class="meta" id="history-meta">Select an instrument above.</span></div><div class="table-wrap"><table><thead><tr><th>TIME (UTC)</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody id="history"><tr><td colspan="6" class="empty">No instrument selected.</td></tr></tbody></table></div></section>
+</main>
+<script src="/uae-market-data.js"></script>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);let selected=null;let instruments=[],quotes=[],trades=[];
+function money(v){return Number.isFinite(v)?UAEMarketData.formatAED(v,3):"—"}
+function stateCard(venue,value){
+ const state=value&&value.state||"unavailable";$(""+venue.toLowerCase()+"-state").textContent=UAEMarketData.feedLabel(value);
+ $(""+venue.toLowerCase()+"-dot").className="dot "+state;
+ const age=value&&Number.isFinite(value.ageMs)?Math.round(value.ageMs/1000)+"s ago":"No market events received";
+ $(""+venue.toLowerCase()+"-meta").textContent=age;
+}
+function cell(row,value,cls){const td=document.createElement("td");if(cls)td.className=cls;td.textContent=value;row.appendChild(td)}
+function renderMarkets(data){
+ instruments=data.instruments||[];quotes=data.quotes||[];trades=data.trades||[];
+ const body=$("markets");body.replaceChildren();
+ if(!instruments.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=7;td.className="empty";td.textContent="No market data received. This screen does not generate sample prices.";tr.appendChild(td);body.appendChild(tr);return}
+ instruments.forEach(inst=>{
+  const q=quotes.find(x=>x.venue===inst.venue&&x.symbol===inst.symbol),t=trades.find(x=>x.venue===inst.venue&&x.symbol===inst.symbol);
+  const tr=document.createElement("tr");tr.dataset.symbol=inst.symbol;tr.dataset.venue=inst.venue;
+  cell(tr,inst.venue);const sym=document.createElement("td");sym.innerHTML="";const b=document.createElement("div");b.className="symbol";b.textContent=inst.symbol;sym.appendChild(b);const sub=document.createElement("div");sub.className="sub";sub.textContent=inst.currency+" · "+inst.mic;sym.appendChild(sub);tr.appendChild(sym);
+  cell(tr,inst.name);cell(tr,q?money(q.bid):"—");cell(tr,q?money(q.ask):"—");cell(tr,t?money(t.price):"—");cell(tr,UAEMarketData.feedLabel(inst.feed));
+  tr.addEventListener("click",()=>{selected={venue:inst.venue,symbol:inst.symbol};$("history-title").textContent="Historical OHLCV · "+inst.venue+":"+inst.symbol;$("load-history").disabled=false;loadHistory()});
+  body.appendChild(tr);
+ });
+}
+async function refresh(){
+ try{
+  const status=await UAEMarketData.getStatus();stateCard("DFM",status.venues&&status.venues.DFM);stateCard("ADX",status.venues&&status.venues.ADX);
+  const data=await UAEMarketData.getMarkets();renderMarkets(data);$("updated").textContent="Updated "+new Date().toLocaleTimeString();
+ }catch(err){stateCard("DFM",{state:"unavailable"});stateCard("ADX",{state:"unavailable"});$("updated").textContent="Gateway unavailable";renderMarkets({instruments:[]})}
+}
+async function loadHistory(){
+ if(!selected)return;
+ const tf=$("timeframe").value;$("history-meta").textContent="Loading…";
+ try{
+  const result=await UAEMarketData.getHistory(selected.venue,selected.symbol,tf,300);const body=$("history");body.replaceChildren();
+  if(!result.bars||!result.bars.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.className="empty";td.textContent="No historical candles supplied for this instrument and timeframe.";tr.appendChild(td);body.appendChild(tr)}
+  else result.bars.slice().reverse().forEach(bar=>{const tr=document.createElement("tr");cell(tr,new Date(bar.time).toISOString().replace("T"," ").replace(".000Z",""));["open","high","low","close"].forEach(k=>cell(tr,money(bar[k])));cell(tr,Number(bar.volume).toLocaleString());body.appendChild(tr)});
+  $("history-meta").textContent=result.count+" bars · "+(result.source||"provider not identified");
+ }catch(err){$("history-meta").textContent="History unavailable: "+err.message}
+}
+$("load-history").addEventListener("click",loadHistory);$("timeframe").addEventListener("change",()=>{if(selected)loadHistory()});
+refresh();setInterval(refresh,10000);
+})();
+</script>
+</body>
+</html>

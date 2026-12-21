@@ -69,7 +69,7 @@ OPENCHART_INGEST_TOKEN="$OPENCHART_INGEST_TOKEN" \
 node services/market-data-gateway/ingest-ndjson.mjs < normalized-events.ndjson
 ```
 
-The helper batches at most 50 events and keeps each request below 200 KiB. It requires the server-side ingest token, stops on the first failed batch, and reports that earlier batches may already have been accepted. The gateway remains the authoritative event validator. This helper only transports normalized JSON; it does not decode ICE/vendor protocols, obtain credentials, or establish a provider connection.
+The helper enforces a 32 KiB maximum NDJSON line while streaming stdin, batches at most 50 events, and keeps each request below 200 KiB. It requires the server-side ingest token, stops on the first failed batch, and reports that earlier batches may already have been accepted. The gateway remains the authoritative event validator. This helper only transports normalized JSON; it does not decode ICE/vendor protocols, obtain credentials, or establish a provider connection.
 
 ## Operational limitations
 

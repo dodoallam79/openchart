@@ -72,6 +72,20 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   assert.equal(snapshot.quotes[0].ask, 10.02);
   assert.equal(snapshot.trades[0].price, 10.02);
 
+  const bar = { type: "bar", venue: "DFM", symbol: "TEST", provider: "test-feed",
+    exchangeTimeMs: 1790000000100, receiveTimeMs: Date.now(), sequence: 1,
+    timeframe: "1d", barTimeMs: 1790000000000, open: 10, high: 10.5,
+    low: 9.9, close: 10.2, volume: 1000 };
+  const barIngest = await fetch(base + "/internal/v1/events", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify(bar),
+  });
+  assert.equal(barIngest.status, 202);
+  const history = await (await fetch(base + "/v1/history?venue=DFM&symbol=TEST&timeframe=1d")) .json();
+  assert.equal(history.bars.length, 1);
+  assert.equal(history.bars[0].close, 10.2);
+
   const outOfOrder = await fetch(base + "/internal/v1/events", {
     method: "POST",
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },

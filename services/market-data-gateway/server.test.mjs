@@ -95,4 +95,18 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
     body: JSON.stringify({ ...events[2], sequence: 1 }),
   });
   assert.equal(outOfOrder.status, 422);
+
+  const providerFailover = await fetch(base + "/internal/v1/events", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ ...events[2], provider: "backup-feed", sequence: 1 }),
+  });
+  assert.equal(providerFailover.status, 202, "a new provider has its own sequence namespace");
+
+  const wrongCurrency = await fetch(base + "/internal/v1/events", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ ...events[0], symbol: "BAD", currency: "USD", sequence: 1 }),
+  });
+  assert.equal(wrongCurrency.status, 422, "UAE equity instrument reference data must be AED");
 });

@@ -201,7 +201,7 @@ const server = http.createServer(async (req, res) => {
       quotes: [...quotes.values()].map((item) => ({ ...item,
         feed: freshness(Date.now(), lastMarketEventAtByKey.get(item.venue + ":" + item.symbol)) })),
       trades: [...trades.values()].map((item) => ({ ...item,
-        feed: freshness(Date.now(), lastEventAtByKey.get(item.venue + ":" + item.symbol)) })),
+        feed: freshness(Date.now(), lastMarketEventAtByKey.get(item.venue + ":" + item.symbol)) })),
       historySeries: [...history.keys()],
     });
   }

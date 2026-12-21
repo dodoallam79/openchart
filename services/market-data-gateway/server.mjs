@@ -28,6 +28,7 @@ const trades = new Map();
 const history = new Map();
 const sequences = new Map();
 const lastMarketEventAtByKey = new Map();
+const lastProviderByVenue = new Map();
 let lastEventAt = null;
 let lastProvider = null;
 
@@ -40,6 +41,7 @@ function serializeState() {
     history: [...history.entries()],
     sequences: [...sequences.entries()],
     lastMarketEventAtByKey: [...lastMarketEventAtByKey.entries()],
+    lastProviderByVenue: [...lastProviderByVenue.entries()],
     lastEventAt,
     lastProvider,
   });
@@ -75,6 +77,7 @@ async function restoreState() {
     const saved = JSON.parse(await fs.readFile(stateFile, "utf8"));
     if (!saved || saved.version !== 1) throw new Error("unsupported_state_version");
     const collections = ["instruments", "quotes", "trades", "history", "sequences", "lastMarketEventAtByKey"];
+    if (saved.lastProviderByVenue !== undefined) collections.push("lastProviderByVenue");
     for (const field of collections) {
       if (!Array.isArray(saved[field]) || saved[field].some(entry =>
         !Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string")) {
@@ -124,6 +127,8 @@ async function restoreState() {
         && Number.isSafeInteger(value) && value >= 0)
       || !allEntriesValid("lastMarketEventAtByKey", (key, value) =>
         isVenueSymbolKey(key) && Number.isSafeInteger(value) && value > 0)
+      || (saved.lastProviderByVenue !== undefined && !allEntriesValid("lastProviderByVenue",
+        (key, value) => ["DFM", "ADX"].includes(key) && validText(value, 80)))
       || !(saved.lastEventAt === null || (Number.isSafeInteger(saved.lastEventAt) && saved.lastEventAt > 0))
       || !(saved.lastProvider === null || validText(saved.lastProvider, 80))) {
       throw new Error("invalid_state_contents");
@@ -134,6 +139,7 @@ async function restoreState() {
     for (const [key, value] of saved.history) history.set(key, value.slice(-5000));
     for (const [key, value] of saved.sequences) sequences.set(key, value);
     for (const [key, value] of saved.lastMarketEventAtByKey) lastMarketEventAtByKey.set(key, value);
+    for (const [key, value] of (saved.lastProviderByVenue || [])) lastProviderByVenue.set(key, value);
     lastEventAt = saved.lastEventAt;
     lastProvider = saved.lastProvider;
     persistenceState = "saved";
@@ -282,6 +288,7 @@ function applyEvent(event) {
     lastMarketEventAtByKey.set(key, event.receiveTimeMs);
   }
   lastProvider = event.provider;
+  lastProviderByVenue.set(event.venue, event.provider);
   return { ok: true };
 }
 
@@ -307,7 +314,10 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/v1/status") {
     return json(res, 200, { ...freshness(), provider: lastProvider, lastEventAt,
       persistence: { state: persistenceState, lastPersistAt },
-      venues: { DFM: venueFreshness("DFM"), ADX: venueFreshness("ADX") } });
+      venues: {
+        DFM: { ...venueFreshness("DFM"), provider: lastProviderByVenue.get("DFM") || null },
+        ADX: { ...venueFreshness("ADX"), provider: lastProviderByVenue.get("ADX") || null },
+      } });
   }
   if (req.method === "GET" && url.pathname === "/v1/history") {
     const venue = url.searchParams.get("venue");

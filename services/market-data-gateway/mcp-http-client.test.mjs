@@ -72,4 +72,9 @@ test("MCP client surfaces JSON-RPC errors without leaking auth value", async (t)
   t.after(() => server.close());
   const client = new McpHttpClient({ endpoint: "http://127.0.0.1:" + server.address().port + "/mcp", authHeader: "authorization", authValue: "Bearer secret" });
   await assert.rejects(client.listTools(), /not authorized/);
+  const leaked = new McpHttpClient({
+    endpoint: "http://127.0.0.1:" + server.address().port + "/mcp",
+    authHeader: "authorization", authValue: "Bearer secret",
+  });
+  await assert.rejects(leaked.listTools(), error => !error.message.includes("Bearer secret"));
 });

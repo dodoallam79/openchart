@@ -57,9 +57,21 @@ Bar fields: `timeframe` (`1m`, `5m`, `15m`, `30m`, `1h`, `1d`), `barTimeMs`, `op
 
 Timestamps are Unix milliseconds. Sequence numbers are checked independently for each provider/venue/symbol/event type, so a provider failover can begin with its own sequence range. Duplicate or out-of-order events are rejected. Provider-native precision and event semantics must be mapped by the licensed bridge; this gateway does not infer them.
 
+## Normalized NDJSON bridge
+
+A vendor-specific adapter can emit one normalized event per line and pipe it to the transport helper:
+
+```sh
+OPENCHART_GATEWAY_URL='http://127.0.0.1:8091' \
+OPENCHART_INGEST_TOKEN="$OPENCHART_INGEST_TOKEN" \
+node services/market-data-gateway/ingest-ndjson.mjs < normalized-events.ndjson
+```
+
+The helper batches at most 50 events and keeps each request below 200 KiB. It requires the server-side ingest token, stops on the first failed batch, and reports that earlier batches may already have been accepted. The gateway remains the authoritative event validator. This helper only transports normalized JSON; it does not decode ICE/vendor protocols, obtain credentials, or establish a provider connection.
+
 ## Operational limitations
 
-- In-memory snapshots and OHLCV only; all data is lost on restart. No durable database or replay.
+- In-memory snapshots by default, with optional atomic JSON snapshot persistence when `OPENCHART_GATEWAY_STATE_FILE` is configured. This is not a durable database, multi-instance store, or event replay log.
 - No WebSocket/SSE push yet; consumers poll the read endpoints.
 - No market-depth endpoint. Do not infer depth from quotes.
 - No automatic ICE connection, authentication, entitlement discovery, or symbol mapping.

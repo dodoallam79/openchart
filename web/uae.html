@@ -78,7 +78,7 @@ function renderMarkets(data){
   const q=quotes.find(x=>x.venue===inst.venue&&x.symbol===inst.symbol),t=trades.find(x=>x.venue===inst.venue&&x.symbol===inst.symbol);
   const tr=document.createElement("tr");tr.dataset.symbol=inst.symbol;tr.dataset.venue=inst.venue;
   cell(tr,inst.venue);const sym=document.createElement("td");sym.innerHTML="";const b=document.createElement("div");b.className="symbol";b.textContent=inst.symbol;sym.appendChild(b);const sub=document.createElement("div");sub.className="sub";sub.textContent=inst.currency+" · "+inst.mic;sym.appendChild(sub);tr.appendChild(sym);
-  cell(tr,inst.name);cell(tr,q?money(q.bid,inst.tickSize):"—");cell(tr,q?money(q.ask,inst.tickSize):"—");cell(tr,t?money(t.price,inst.tickSize):"—");cell(tr,UAEMarketData.feedLabel(inst.feed));
+  cell(tr,inst.name);cell(tr,q?money(q.bid,inst.tickSize):"—");cell(tr,q?money(q.ask,inst.tickSize):"—");cell(tr,t?money(t.price,inst.tickSize):"—");cell(tr,UAEMarketData.feedLabel(inst.feed,q?q.dataMode:(t?t.dataMode:undefined)));
   tr.addEventListener("click",()=>{selected={venue:inst.venue,symbol:inst.symbol,tickSize:inst.tickSize};$("history-title").textContent="Historical OHLCV · "+inst.venue+":"+inst.symbol;$("load-history").disabled=false;loadHistory()});
   body.appendChild(tr);
  });
@@ -96,7 +96,7 @@ async function loadHistory(){
   const result=await UAEMarketData.getHistory(selected.venue,selected.symbol,tf,300);const body=$("history");body.replaceChildren();currentBars=result.bars||[];drawCandles(currentBars);$("export-history").disabled=!currentBars.length;
   if(!result.bars||!result.bars.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.className="empty";td.textContent="No historical candles supplied for this instrument and timeframe.";tr.appendChild(td);body.appendChild(tr)}
   else result.bars.slice().reverse().forEach(bar=>{const tr=document.createElement("tr");cell(tr,new Date(bar.time).toISOString().replace("T"," ").replace(".000Z",""));["open","high","low","close"].forEach(k=>cell(tr,money(bar[k],selected.tickSize)));cell(tr,Number(bar.volume).toLocaleString());body.appendChild(tr)});
-  $("history-meta").textContent=result.count+" bars · "+(result.source||"provider not identified");
+  $("history-meta").textContent=result.count+" bars · "+(result.source||"provider not identified")+" · "+UAEMarketData.dataModeLabel(result.dataMode);
  }catch(err){currentBars=[];drawCandles(currentBars);$("export-history").disabled=true;$("history-meta").textContent="History unavailable: "+err.message}
 }
 $("venue-filter").addEventListener("change",()=>renderMarkets(marketSnapshot));$("symbol-search").addEventListener("input",()=>renderMarkets(marketSnapshot));

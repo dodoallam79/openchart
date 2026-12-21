@@ -1,0 +1,181 @@
+#!/usr/bin/env node
+/**
+ * OpenChart UAE market-data gateway boundary.
+ *
+ * This service does NOT connect to ICE. It accepts normalized events from a
+ * separately licensed/provider-specific bridge and exposes read-only snapshots
+ * to OpenChart. No synthetic prices or order-book levels are generated here.
+ */
+import http from "node:http";
+
+const host = process.env.OPENCHART_GATEWAY_HOST || "127.0.0.1";
+const port = Number(process.env.OPENCHART_GATEWAY_PORT || 8091);
+const ingestToken = process.env.OPENCHART_INGEST_TOKEN || "";
+const maxBodyBytes = 256 * 1024;
+const maxAgeMs = 30_000;
+
+const instruments = new Map();
+const quotes = new Map();
+const trades = new Map();
+const sequences = new Map();
+let lastEventAt = null;
+let lastProvider = null;
+
+function json(res, status, value) {
+  const body = JSON.stringify(value);
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(body),
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+  });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > maxBodyBytes) {
+        reject(new Error("body_too_large"));
+        req.destroy();
+        return;
+      }
+      body += chunk;
+    });
+    req.on("end", () => {
+      try { resolve(JSON.parse(body || "{}")); }
+      catch { reject(new Error("invalid_json")); }
+    });
+    req.on("error", reject);
+  });
+}
+
+function validText(value, max = 80) {
+  return typeof value === "string" && value.length > 0 && value.length <= max;
+}
+
+function validateBase(event) {
+  return event && typeof event === "object"
+    && (event.venue === "DFM" || event.venue === "ADX")
+    && validText(event.symbol, 40)
+    && validText(event.provider, 80)
+    && Number.isSafeInteger(event.exchangeTimeMs) && event.exchangeTimeMs > 0
+    && Number.isSafeInteger(event.receiveTimeMs) && event.receiveTimeMs > 0
+    && Number.isSafeInteger(event.sequence) && event.sequence >= 0;
+}
+
+function eventKey(event) {
+  return event.venue + ":" + event.symbol;
+}
+
+function applyEvent(event) {
+  if (!validateBase(event)) return { ok: false, error: "invalid_event" };
+  const key = eventKey(event);
+  const seqKey = key + ":" + event.type;
+  const previousSequence = sequences.get(seqKey);
+  if (previousSequence !== undefined && event.sequence <= previousSequence) {
+    return { ok: false, error: "duplicate_or_out_of_order_sequence" };
+  }
+
+  if (event.type === "instrument") {
+    if (!validText(event.name, 160) || !validText(event.currency, 8)
+      || !validText(event.mic, 8) || !Number.isFinite(event.tickSize)
+      || event.tickSize <= 0 || !Number.isFinite(event.lotSize) || event.lotSize <= 0) {
+      return { ok: false, error: "invalid_instrument" };
+    }
+    instruments.set(key, {
+      venue: event.venue, symbol: event.symbol, name: event.name,
+      currency: event.currency, mic: event.mic,
+      tickSize: event.tickSize, lotSize: event.lotSize,
+      status: validText(event.status, 32) ? event.status : "unknown",
+      exchangeTimeMs: event.exchangeTimeMs, receiveTimeMs: event.receiveTimeMs,
+      provider: event.provider, sequence: event.sequence,
+    });
+  } else if (event.type === "quote") {
+    if (!Number.isFinite(event.bid) || !Number.isFinite(event.ask)
+      || event.bid < 0 || event.ask < 0 || event.ask < event.bid) {
+      return { ok: false, error: "invalid_quote" };
+    }
+    quotes.set(key, {
+      venue: event.venue, symbol: event.symbol, bid: event.bid, ask: event.ask,
+      bidSize: Number.isFinite(event.bidSize) && event.bidSize >= 0 ? event.bidSize : null,
+      askSize: Number.isFinite(event.askSize) && event.askSize >= 0 ? event.askSize : null,
+      exchangeTimeMs: event.exchangeTimeMs, receiveTimeMs: event.receiveTimeMs,
+      provider: event.provider, sequence: event.sequence,
+    });
+  } else if (event.type === "trade") {
+    if (!Number.isFinite(event.price) || event.price <= 0
+      || !Number.isFinite(event.size) || event.size <= 0) {
+      return { ok: false, error: "invalid_trade" };
+    }
+    trades.set(key, {
+      venue: event.venue, symbol: event.symbol, price: event.price, size: event.size,
+      exchangeTimeMs: event.exchangeTimeMs, receiveTimeMs: event.receiveTimeMs,
+      provider: event.provider, sequence: event.sequence,
+    });
+  } else {
+    return { ok: false, error: "unsupported_event_type" };
+  }
+
+  sequences.set(seqKey, event.sequence);
+  lastEventAt = event.receiveTimeMs;
+  lastProvider = event.provider;
+  return { ok: true };
+}
+
+function freshness(now = Date.now()) {
+  if (lastEventAt === null) return { state: "unavailable", ageMs: null };
+  const ageMs = Math.max(0, now - lastEventAt);
+  return { state: ageMs > maxAgeMs ? "stale" : "connected", ageMs };
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url || "/", "http://localhost");
+  if (req.method === "GET" && url.pathname === "/health") {
+    return json(res, 200, { status: "ok", service: "openchart-market-data-gateway" });
+  }
+  if (req.method === "GET" && url.pathname === "/v1/status") {
+    return json(res, 200, { ...freshness(), provider: lastProvider, lastEventAt });
+  }
+  if (req.method === "GET" && url.pathname === "/v1/markets") {
+    const status = freshness();
+    return json(res, 200, {
+      ...status,
+      instruments: [...instruments.values()],
+      quotes: [...quotes.values()],
+      trades: [...trades.values()],
+    });
+  }
+  if (req.method === "POST" && url.pathname === "/internal/v1/events") {
+    if (!ingestToken || req.headers.authorization !== "Bearer " + ingestToken) {
+      return json(res, 401, { error: "unauthorized" });
+    }
+    try {
+      const payload = await readBody(req);
+      const events = Array.isArray(payload) ? payload : [payload];
+      if (events.length < 1 || events.length > 500) {
+        return json(res, 400, { error: "invalid_batch_size" });
+      }
+      const results = events.map(applyEvent);
+      const rejected = results.filter((r) => !r.ok);
+      return json(res, rejected.length ? 422 : 202, {
+        accepted: results.length - rejected.length,
+        rejected,
+        ...freshness(),
+      });
+    } catch (error) {
+      const status = error.message === "body_too_large" ? 413 : 400;
+      return json(res, status, { error: error.message || "invalid_request" });
+    }
+  }
+  return json(res, 404, { error: "not_found" });
+});
+
+server.listen(port, host, () => {
+  console.log("OpenChart market-data gateway listening on http://" + host + ":" + port);
+});
+
+export { applyEvent, freshness };

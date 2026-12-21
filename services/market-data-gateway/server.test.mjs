@@ -132,6 +132,23 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   });
   assert.equal(invalidDataMode.status, 422, "unrecognized provider timing labels must be rejected");
 
+  const invalidProviderTime = await fetch(base + "/internal/v1/events", {
+    method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ type: "trade", venue: "DFM", symbol: "TEST", provider: "test-feed",
+      exchangeTimeMs: 1790000000200, providerTimeMs: "not-a-timestamp",
+      receiveTimeMs: Date.now(), sequence: 4, price: 10.03, size: 1 }),
+  });
+  assert.equal(invalidProviderTime.status, 422, "invalid ICE provider timestamps must be rejected");
+
+  const invalidMarketPhase = await fetch(base + "/internal/v1/events", {
+    method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ type: "instrument", venue: "ADX", symbol: "TEST2", provider: "test-feed",
+      exchangeTimeMs: 1790000000300, receiveTimeMs: Date.now(), sequence: 1,
+      name: "Test Issuer 2", currency: "AED", mic: "ADX", tickSize: 0.01, lotSize: 1,
+      marketPhase: { malformed: true } }),
+  });
+  assert.equal(invalidMarketPhase.status, 422, "malformed ICE market phase must be rejected");
+
 
   const persistedStatus = await (await fetch(base + "/v1/status")).json();
   assert.equal(persistedStatus.persistence.state, "saved");

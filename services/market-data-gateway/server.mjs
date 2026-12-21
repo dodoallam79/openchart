@@ -19,6 +19,7 @@ const quotes = new Map();
 const trades = new Map();
 const history = new Map();
 const sequences = new Map();
+const lastEventAtByKey = new Map();
 let lastEventAt = null;
 let lastProvider = null;
 
@@ -147,13 +148,14 @@ function applyEvent(event) {
 
   sequences.set(seqKey, event.sequence);
   lastEventAt = event.receiveTimeMs;
+  lastEventAtByKey.set(key, event.receiveTimeMs);
   lastProvider = event.provider;
   return { ok: true };
 }
 
-function freshness(now = Date.now()) {
-  if (lastEventAt === null) return { state: "unavailable", ageMs: null };
-  const ageMs = Math.max(0, now - lastEventAt);
+function freshness(now = Date.now(), eventAt = lastEventAt) {
+  if (eventAt === null || eventAt === undefined) return { state: "unavailable", ageMs: null };
+  const ageMs = Math.max(0, now - eventAt);
   return { state: ageMs > maxAgeMs ? "stale" : "connected", ageMs };
 }
 
@@ -183,9 +185,12 @@ const server = http.createServer(async (req, res) => {
     const status = freshness();
     return json(res, 200, {
       ...status,
-      instruments: [...instruments.values()],
-      quotes: [...quotes.values()],
-      trades: [...trades.values()],
+      instruments: [...instruments.values()].map((item) => ({ ...item,
+        feed: freshness(Date.now(), lastEventAtByKey.get(item.venue + ":" + item.symbol)) })),
+      quotes: [...quotes.values()].map((item) => ({ ...item,
+        feed: freshness(Date.now(), lastEventAtByKey.get(item.venue + ":" + item.symbol)) })),
+      trades: [...trades.values()].map((item) => ({ ...item,
+        feed: freshness(Date.now(), lastEventAtByKey.get(item.venue + ":" + item.symbol)) })),
       historySeries: [...history.keys()],
     });
   }

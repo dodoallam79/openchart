@@ -346,9 +346,9 @@ const server = http.createServer(async (req, res) => {
       instruments: [...instruments.values()].map((item) => ({ ...item,
         feed: freshness(Date.now(), lastMarketEventAtByKey.get(item.venue + ":" + item.symbol)) })),
       quotes: [...quotes.values()].map((item) => ({ ...item,
-        feed: freshness(Date.now(), lastMarketEventAtByKey.get(item.venue + ":" + item.symbol)) })),
+        feed: freshness(Date.now(), item.receiveTimeMs) })),
       trades: [...trades.values()].map((item) => ({ ...item,
-        feed: freshness(Date.now(), lastMarketEventAtByKey.get(item.venue + ":" + item.symbol)) })),
+        feed: freshness(Date.now(), item.receiveTimeMs) })),
       historySeries: [...history.keys()],
     });
   }

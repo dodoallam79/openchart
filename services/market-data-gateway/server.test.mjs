@@ -86,7 +86,9 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   assert.equal(snapshot.trades[0].providerTimeMs, 1790000000007);
   const venueStatus = await (await fetch(base + "/v1/status")).json();
   assert.equal(venueStatus.venues.DFM.state, "connected");
+  assert.equal(venueStatus.venues.DFM.provider, "test-feed");
   assert.equal(venueStatus.venues.ADX.state, "unavailable");
+  assert.equal(venueStatus.venues.ADX.provider, null);
 
   const bar = { type: "bar", venue: "DFM", symbol: "TEST", provider: "test-feed",
     exchangeTimeMs: 1790000000100, providerTimeMs: 1790000000105, receiveTimeMs: Date.now(), sequence: 1,
@@ -170,6 +172,9 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   assert.equal(ready, true, "gateway did not restart");
+  const restoredStatus = await (await fetch(base + "/v1/status")).json();
+  assert.equal(restoredStatus.venues.DFM.provider, "backup-feed");
+  assert.equal(restoredStatus.venues.ADX.provider, null);
   const restored = await (await fetch(base + "/v1/markets")).json();
   assert.equal(restored.instruments.length, 1);
   assert.equal(restored.instruments[0].marketPhase, "continuous");

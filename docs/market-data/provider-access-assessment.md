@@ -20,18 +20,41 @@ Official sources:
 - [ICE ADX coverage](https://developer.ice.com/fixed-income-data-services/catalog/abu-dhabi-securities-exchange-adx)
 - [ICE Consolidated Feed overview and delivery options](https://www.ice.com/publicdocs/data/ICE_Consolidated_Feed.pdf)
 - [ICE connectivity and feeds](https://www.ice.com/fixed-income-data-services/access-and-delivery/connectivity-and-feeds)
+- [ICE Consolidated Feed coverage list](https://www.ice.com/fixed-income-data-services/access-and-delivery/connectivity-and-feeds/consolidated-feed/coverage-list)
 
-ICE's public Consolidated Feed brochure describes full-tick, conflated and delayed services, delivered through wire protocol, high-performance APIs (C++, Java, .NET), or a feed handler for Refinitiv Real-Time Distribution System. The brochure is general product material; it does not provide the customer-specific DFM/ADX connection parameters, schema package, credentials, or deployment instructions needed to write a working adapter.
+ICE's public Consolidated Feed brochure describes full-tick, conflated and delayed services, delivered through wire protocol, high-performance APIs (C++, Java, .NET), or a feed handler for LSEG Real-Time Distribution System. The brochure is general product material; it does not provide the customer-specific DFM/ADX connection parameters, schema package, credentials, or deployment instructions needed to write a working adapter.
 
-A separate ICE Developer Center article describes a publish/subscribe API with asynchronous event listeners and Level 1/Level 2 streaming, but it is older Interactive Data Consolidated Feed documentation. Do not assume that API package is the correct current SDK for the DFM/ADX ICE Consolidated Feed entitlement until ICE confirms it for the account and selected product.
+The public coverage list currently shows DFM at Level 1 & 2 and ADX at Level 1. The ADX product detail page separately describes an MBO Level 3 data model. Treat these as different statements about product/dataset coverage, not proof that a single Consolidated Feed entitlement includes Level 3 for ADX. Confirm the exact product/SKU and entitlement before enabling depth.
+
+## Important distinction: streaming feed vs HTTP chart API vs Python integration
+
+ICE now describes several different integration products. They must not be treated as interchangeable:
+
+1. **ICE Consolidated Feed** is the intended low-latency streaming path. Its public product brochure lists wire protocol, C++/Java/.NET APIs, and a feed handler for LSEG Real-Time Distribution System. The actual current SDK/protocol package and connection parameters remain account-specific.
+2. **ICE Connect Enterprise API** is publicly described as an HTTP API for aggregated OHLC bars, intraday and end-of-day, with intervals as granular as one minute. This is a useful candidate for chart-bar history/snapshots, but the public page reviewed does not explicitly establish DFM/ADX instrument coverage for the user's entitlement. It is not evidence of tick-by-tick quote/trade streaming. Do not replace the Consolidated Feed with it for live quote/trade events.
+3. **ICE Connect – Python** uses the icepython library and an existing ICE XL installation for authentication and entitlements. It supports snapshot quotes, time series, time-and-sales, metadata/symbol/field lookups, and publisher connections/subscriptions. This is a desktop/local integration tied to ICE XL, not a headless server connector that can simply be deployed to the OpenChart host without verifying supported deployment and licensing.
+
+Sources:
+- [ICE Connect Enterprise API and Python integration overview](https://www.ice.com/fixed-income-data-services/access-and-delivery/desktop-web-platforms/ice-connect/oil)
+- [ICE Connect – Python help center](https://developer.ice.com/fixed-income-data-services/ice-python-help-center)
+- [ICE Python guide](https://www.ice.com/publicdocs/ICE_XL_Python_Guide.pdf)
+
+## Developer documentation transition
+
+ICE's legacy Developer Center at developer.theice.com states that it will be decommissioned on **31 December 2026** and directs customers to the new ICE Connect Enterprise API Developer Center through the ICE Service Community. The new developer portal is publicly visible, but customer-specific technical materials require the appropriate account access. Do not build a production adapter against legacy examples solely because they are publicly indexed.
+
+Sources:
+- [Legacy ICE Developer Center notice](https://developer.theice.com/hc/en-us)
+- [ICE Developer Portal](https://developer.ice.com/)
+- [ICE Services portal](https://services.icedataservices.com/)
 
 ## Architecture in this repository
 
 ```text
-ICE DFM / ADX entitled feed
+ICE DFM / ADX entitled Consolidated Feed
         |
         v
-ICE-supported SDK / wire protocol / feed handler
+ICE-supported current SDK / wire protocol / feed handler
         |
         v
 Vendor-specific sidecar adapter (server-side)
@@ -62,13 +85,15 @@ The current gateway accepts normalized instrument, quote, trade, and OHLCV bar e
 - ICE market phase and instrument trading status;
 - reconnect, gap, recovery and correction semantics.
 
-DFM's published model is MBP Level 2; ADX's published model is MBO Level 3. The current gateway does not yet ingest depth messages or expose a depth endpoint. Do not flatten ADX MBO into DFM MBP or label either as available until the schema-specific mapping and entitlement are implemented and tested.
+DFM's published product detail describes MBP Level 2; ADX's product detail describes MBO Level 3, while the public coverage list currently shows ADX Level 1. The current gateway does not yet ingest depth messages or expose a depth endpoint. Do not flatten ADX MBO into DFM MBP or label either as available until the exact entitlement, schema-specific mapping and tests are in place.
 
 ## Work that can be done before ICE customer documentation
 
 - Keep the existing authenticated gateway and NDJSON transport as the ingestion boundary.
-- Add protocol-neutral health, reconnect, sequence-gap and per-venue status reporting.
-- Extend the normalized event model for explicit market phase and depth only after the ICE field mapping is known.
+- Validate optional provider/system timestamps separately from exchange and gateway receive timestamps.
+- Preserve provider-normalized instrument status and market phase.
+- Add protocol-neutral health and per-venue status reporting.
+- Extend the normalized event model for explicit depth only after the ICE field mapping is known.
 - Add fixture-driven contract tests from ICE-approved sample messages.
 - Keep all data read-only; no broker integration or order entry.
 

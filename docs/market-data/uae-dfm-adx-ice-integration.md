@@ -57,7 +57,7 @@ The existing `Instrument` type is crypto-oriented and is not sufficient as an au
 - exchange and MIC
 - provider instrument ID and exchange symbol
 - issuer/company display name
-- quote currency (normally AED for these listings, but source data is authoritative)
+- quote currency (the current gateway accepts AED-denominated equity instruments only; source reference data remains authoritative)
 - tick size and lot size from reference data
 - instrument type and trading status
 - exchange timezone and session calendar
@@ -77,6 +77,23 @@ For DFM and ADX:
 - retain source timestamps and distinguish exchange time from UTC.
 
 The actual session/auction calendar must be sourced from the exchange/provider rather than guessed or frozen in code.
+
+### Published standard weekday timetable
+
+The official DFM "How to Trade" page and ADX Electronic Trading System Guideline publish the same standard equity session phases (UAE local time):
+
+| Phase | Asia/Dubai time |
+|---|---:|
+| Pre-opening | 09:30–10:00 |
+| Continuous trading | 10:00–14:45 |
+| Pre-closing | 14:45–14:55 |
+| Trade-at-last | 14:55–15:00 |
+
+Sources:
+- DFM: https://www.dfm.ae/investing/services/how-to-trade
+- ADX Electronic Trading System Guideline: https://www.adx.ae/-/media/adx/related-documents/adx-electronic-trading-system-guideline---eng_202501.pdf
+
+The browser helper `web/uae-market-calendar.js` classifies these standard weekday phases in the `Asia/Dubai` time zone. It deliberately does **not** claim to know public holidays, shortened sessions, security-specific exceptions, or emergency closures. The dashboard labels this result as a standard schedule only. Production candle aggregation must receive an authoritative date-specific exchange calendar and override before using the timetable to determine whether a market is actually open.
 
 ## Market depth
 

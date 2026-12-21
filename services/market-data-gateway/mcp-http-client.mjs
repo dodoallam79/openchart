@@ -33,8 +33,7 @@ export class McpHttpClient {
       signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!response.ok) {
-      const safeBody = (await response.text()).slice(0, 500).replace(/[\r\n]+/g, " ");
-      throw new Error("MCP HTTP " + response.status + (safeBody ? ": " + safeBody : ""));
+      throw new Error("MCP HTTP " + response.status);
     }
     const sid = response.headers.get("mcp-session-id");
     if (sid) this.sessionId = sid;
@@ -50,7 +49,11 @@ export class McpHttpClient {
     } else throw new Error("Unsupported MCP response content-type: " + contentType);
     const matched = messages.find(message => message && message.id === id);
     if (!matched) throw new Error("MCP response did not contain the matching JSON-RPC id");
-    if (matched.error) throw new Error("MCP " + matched.error.code + ": " + String(matched.error.message || "request failed"));
+    if (matched.error) {
+      let message = String(matched.error.message || "request failed");
+      if (this.authValue) message = message.split(this.authValue).join("[redacted]");
+      throw new Error("MCP " + matched.error.code + ": " + message);
+    }
     return matched.result;
   }
 

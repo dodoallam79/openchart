@@ -77,6 +77,7 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   assert.equal(snapshot.instruments[0].currency, "AED");
   assert.equal(snapshot.instruments[0].name, "Émetteur Test");
   assert.ok(snapshot.quotes[0].receiveTimeMs > 1_000_000_000_000, "gateway assigns its own receipt timestamp");
+  assert.equal(snapshot.quotes[0].feed.state, "connected", "quote freshness is calculated from quote receipt time");
   assert.equal(snapshot.instruments[0].status, "normal");
   assert.equal(snapshot.instruments[0].marketPhase, "continuous");
   assert.equal(snapshot.instruments[0].providerTimeMs, 1790000000005);

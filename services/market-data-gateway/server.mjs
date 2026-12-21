@@ -17,6 +17,7 @@ const maxAgeMs = 30_000;
 const instruments = new Map();
 const quotes = new Map();
 const trades = new Map();
+const history = new Map();
 const sequences = new Map();
 let lastEventAt = null;
 let lastProvider = null;
@@ -106,6 +107,30 @@ function applyEvent(event) {
       exchangeTimeMs: event.exchangeTimeMs, receiveTimeMs: event.receiveTimeMs,
       provider: event.provider, sequence: event.sequence,
     });
+  } else if (event.type === "bar") {
+    if (!validText(event.timeframe, 8) || !["1m", "5m", "15m", "30m", "1h", "1d"].includes(event.timeframe)
+      || !Number.isFinite(event.open) || !Number.isFinite(event.high)
+      || !Number.isFinite(event.low) || !Number.isFinite(event.close)
+      || !Number.isFinite(event.volume) || event.open <= 0 || event.high <= 0
+      || event.low <= 0 || event.close <= 0 || event.volume < 0
+      || event.high < Math.max(event.open, event.close)
+      || event.low > Math.min(event.open, event.close)
+      || event.high < event.low || !Number.isSafeInteger(event.barTimeMs)
+      || event.barTimeMs <= 0) {
+      return { ok: false, error: "invalid_bar" };
+    }
+    const historyKey = key + ":" + event.timeframe;
+    const bars = history.get(historyKey) || [];
+    const bar = { venue: event.venue, symbol: event.symbol, timeframe: event.timeframe,
+      time: event.barTimeMs, open: event.open, high: event.high, low: event.low,
+      close: event.close, volume: event.volume, exchangeTimeMs: event.exchangeTimeMs,
+      receiveTimeMs: event.receiveTimeMs, provider: event.provider, sequence: event.sequence };
+    const existing = bars.findIndex((item) => item.time === bar.time);
+    if (existing >= 0) bars[existing] = bar;
+    else bars.push(bar);
+    bars.sort((a, b) => a.time - b.time);
+    if (bars.length > 5000) bars.splice(0, bars.length - 5000);
+    history.set(historyKey, bars);
   } else if (event.type === "trade") {
     if (!Number.isFinite(event.price) || event.price <= 0
       || !Number.isFinite(event.size) || event.size <= 0) {
@@ -140,6 +165,20 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/v1/status") {
     return json(res, 200, { ...freshness(), provider: lastProvider, lastEventAt });
   }
+  if (req.method === "GET" && url.pathname === "/v1/history") {
+    const venue = url.searchParams.get("venue");
+    const symbol = url.searchParams.get("symbol");
+    const timeframe = url.searchParams.get("timeframe") || "1d";
+    const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get("limit") || 300)));
+    if (!["DFM", "ADX"].includes(venue) || !validText(symbol, 40)
+      || !["1m", "5m", "15m", "30m", "1h", "1d"].includes(timeframe)
+      || !Number.isInteger(limit)) {
+      return json(res, 400, { error: "invalid_history_query" });
+    }
+    const bars = history.get(venue + ":" + symbol + ":" + timeframe) || [];
+    return json(res, 200, { venue, symbol, timeframe, count: Math.min(limit, bars.length),
+      bars: bars.slice(-limit), source: bars.length ? bars[bars.length - 1].provider : null });
+  }
   if (req.method === "GET" && url.pathname === "/v1/markets") {
     const status = freshness();
     return json(res, 200, {
@@ -147,6 +186,7 @@ const server = http.createServer(async (req, res) => {
       instruments: [...instruments.values()],
       quotes: [...quotes.values()],
       trades: [...trades.values()],
+      historySeries: [...history.keys()],
     });
   }
   if (req.method === "POST" && url.pathname === "/internal/v1/events") {

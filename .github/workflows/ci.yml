@@ -21,6 +21,8 @@ jobs:
         run: node --test services/market-data-gateway/server.test.mjs
       - name: Test normalized NDJSON provider bridge
         run: node --test services/market-data-gateway/ingest-ndjson.test.mjs
+      - name: Test MCP Streamable HTTP client
+        run: node --test services/market-data-gateway/mcp-http-client.test.mjs
       - name: Test development-server market-data proxy
         run: node --test tools/dev-server.test.mjs
       - name: Verify embedded terminal HTML matches sources

@@ -12,7 +12,7 @@ header{height:64px;background:#fff;border-bottom:1px solid var(--line);display:f
 main{max-width:1180px;margin:28px auto;padding:0 20px}.intro{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px}.intro h1{font-size:25px;letter-spacing:-.6px;margin:0 0 4px}.intro p{margin:0;color:var(--muted)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:17px}.panel h2{font-size:14px;margin:0 0 12px}.status{display:flex;align-items:center;gap:9px;font-weight:650}.dot{width:9px;height:9px;border-radius:50%;background:#98a2b3}.dot.connected{background:#12b76a}.dot.stale{background:#f79009}
 .meta{font-size:12px;color:var(--muted);margin-top:4px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:var(--muted);font-size:11px;font-weight:650;letter-spacing:.04em;padding:10px 9px;border-bottom:1px solid var(--line)}td{padding:11px 9px;border-bottom:1px solid #f0f1f3;font-variant-numeric:tabular-nums}tr:last-child td{border-bottom:0}tbody tr[data-symbol]{cursor:pointer}tbody tr[data-symbol]:hover{background:#f8faff}.symbol{font-weight:700}.sub{font-size:11px;color:var(--muted)}.empty{text-align:center;color:var(--muted);padding:26px}
-.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:10px}select,button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;color:var(--ink)}button{cursor:pointer;color:var(--blue);font-weight:650}.notice{font-size:12px;color:var(--muted);margin-top:12px}
+.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:10px}select,button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;color:var(--ink)}button{cursor:pointer;color:var(--blue);font-weight:650}.notice{font-size:12px;color:var(--muted);margin-top:12px}.chart-box{height:280px;position:relative;margin:10px 0 14px;border:1px solid #eef0f3;border-radius:8px;background:linear-gradient(180deg,#fff,#fcfcfd)}#candle-chart{display:block;width:100%;height:100%}.chart-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;pointer-events:none}
 @media(max-width:700px){.grid{grid-template-columns:1fr}.intro{align-items:flex-start;flex-direction:column}header{padding:0 16px}main{padding:0 12px;margin:18px auto}.panel{padding:13px}}
 </style>
 </head>
@@ -25,7 +25,7 @@ main{max-width:1180px;margin:28px auto;padding:0 20px}.intro{display:flex;justif
 <div class="panel"><h2>ADX feed</h2><div class="status"><span class="dot" id="adx-dot"></span><span id="adx-state">Checking</span></div><div class="meta" id="adx-meta">Waiting for gateway response</div></div>
 </section>
 <section class="panel" style="margin-bottom:16px"><h2>Market instruments & quotes</h2><div class="table-wrap"><table><thead><tr><th>VENUE</th><th>SYMBOL</th><th>ISSUER</th><th>BID (AED)</th><th>ASK (AED)</th><th>LAST (AED)</th><th>FEED</th></tr></thead><tbody id="markets"><tr><td colspan="7" class="empty">No market data received. This screen does not generate sample prices.</td></tr></tbody></table></div><div class="notice">Select an instrument row to load available historical candles. Quote and trade values are shown only when supplied by the configured market-data provider.</div></section>
-<section class="panel"><h2 id="history-title">Historical OHLCV</h2><div class="toolbar"><label for="timeframe">Timeframe</label><select id="timeframe"><option>1d</option><option>1h</option><option>30m</option><option>15m</option><option>5m</option><option>1m</option></select><button id="load-history" disabled>Load history</button><span class="meta" id="history-meta">Select an instrument above.</span></div><div class="table-wrap"><table><thead><tr><th>TIME (UTC)</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody id="history"><tr><td colspan="6" class="empty">No instrument selected.</td></tr></tbody></table></div></section>
+<section class="panel"><h2 id="history-title">Historical OHLCV</h2><div class="toolbar"><label for="timeframe">Timeframe</label><select id="timeframe"><option>1d</option><option>1h</option><option>30m</option><option>15m</option><option>5m</option><option>1m</option></select><button id="load-history" disabled>Load history</button><span class="meta" id="history-meta">Select an instrument above.</span></div><div class="chart-box"><canvas id="candle-chart" aria-label="Historical OHLC candlestick chart"></canvas><div class="chart-empty" id="chart-empty">Select an instrument with historical data to display its chart.</div></div><div class="table-wrap"><table><thead><tr><th>TIME (UTC)</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody id="history"><tr><td colspan="6" class="empty">No instrument selected.</td></tr></tbody></table></div></section>
 </main>
 <script src="/uae-market-data.js"></script>
 <script>
@@ -39,7 +39,25 @@ function stateCard(venue,value){
  const age=value&&Number.isFinite(value.ageMs)?Math.round(value.ageMs/1000)+"s ago":"No market events received";
  $(""+venue.toLowerCase()+"-meta").textContent=age;
 }
-function cell(row,value,cls){const td=document.createElement("td");if(cls)td.className=cls;td.textContent=value;row.appendChild(td)}
+function cell(row,value,cls){const td=document.createElement("td");if(cls)td.className=cls;td.textContent=value;row.appendChild(td)}function drawCandles(bars){
+ const canvas=$("candle-chart"),empty=$("chart-empty"),ctx=canvas.getContext("2d");
+ const width=canvas.clientWidth,height=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+ canvas.width=Math.max(1,Math.floor(width*dpr));canvas.height=Math.max(1,Math.floor(height*dpr));
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
+ if(!bars||!bars.length){empty.style.display="grid";return}
+ empty.style.display="none";
+ const pad={left:12,right:72,top:14,bottom:26},plotW=width-pad.left-pad.right,plotH=height-pad.top-pad.bottom;
+ const low=Math.min(...bars.map(b=>b.low)),high=Math.max(...bars.map(b=>b.high)),span=high-low||Math.max(high*0.01,0.01);
+ const min=low-span*.06,max=high+span*.06,scaleY=v=>pad.top+(max-v)/(max-min)*plotH;
+ ctx.font="11px system-ui";ctx.textAlign="right";ctx.textBaseline="middle";
+ for(let i=0;i<=4;i++){const y=pad.top+plotH*i/4,val=max-(max-min)*i/4;ctx.strokeStyle="#eef0f3";ctx.beginPath();ctx.moveTo(pad.left,y);ctx.lineTo(width-pad.right,y);ctx.stroke();ctx.fillStyle="#667085";ctx.fillText(val.toFixed(3),width-8,y)}
+ const step=plotW/bars.length,candleW=Math.max(2,Math.min(12,step*.62));
+ bars.forEach((bar,i)=>{const x=pad.left+step*(i+.5),up=bar.close>=bar.open,color=up?"#067647":"#b42318",yO=scaleY(bar.open),yC=scaleY(bar.close);
+ ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,scaleY(bar.high));ctx.lineTo(x,scaleY(bar.low));ctx.stroke();
+ const top=Math.min(yO,yC),body=Math.max(1,Math.abs(yC-yO));ctx.fillRect(x-candleW/2,top,candleW,body);
+ });
+ ctx.textAlign="left";ctx.textBaseline="alphabetic";ctx.fillStyle="#667085";ctx.fillText(new Date(bars[0].time).toLocaleDateString(),pad.left,height-7);ctx.textAlign="right";ctx.fillText(new Date(bars[bars.length-1].time).toLocaleDateString(),width-pad.right,height-7);
+}
 function renderMarkets(data){
  instruments=data.instruments||[];quotes=data.quotes||[];trades=data.trades||[];
  const body=$("markets");body.replaceChildren();
@@ -70,7 +88,7 @@ async function loadHistory(){
  }catch(err){$("history-meta").textContent="History unavailable: "+err.message}
 }
 $("load-history").addEventListener("click",loadHistory);$("timeframe").addEventListener("change",()=>{if(selected)loadHistory()});
-refresh();setInterval(refresh,10000);
+window.addEventListener("resize",()=>{if(selected)loadHistory()});refresh();setInterval(refresh,10000);
 })();
 </script>
 </body>

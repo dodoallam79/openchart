@@ -143,10 +143,3 @@ The provider boundary must be refactored so production mode cannot call `next_pr
 ## Information still required from ICE
 
 The public coverage pages do not specify the customer's actual delivery contract. Implementation of the concrete transport adapter requires the selected ICE product's customer documentation: connection method, authentication, protocol/schema, symbol/reference-data mapping, historical API, entitlements, rate limits, and supported deployment/network requirements.
-
-
-## Provider alternatives and timing provenance
-
-ICE remains a candidate for continuous normalized exchange feeds, but it is not the only official or authorized route. See [provider access assessment](./provider-access-assessment.md) for the current public comparison of DFM MCP, ADX MCP, ICE, and Exegy. MCP services may support official request/response snapshots and research workflows; do not treat them as push feeds unless customer documentation confirms subscription semantics, quotas, sequence guarantees, and redistribution rights.
-
-The normalized quote, trade, and bar event contract carries an optional provider-declared `dataMode` (`real_time`, `delayed`, `end_of_day`, `historical`, or `unspecified`). Freshness and data mode are separate: a recently received delayed quote is still delayed. Adapters must not claim real-time status merely because the gateway received a recent event.

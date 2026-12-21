@@ -80,16 +80,57 @@ async function restoreState() {
         throw new Error("invalid_state_file");
       }
     }
+    const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+    const isVenueSymbolKey = (key) => /^(DFM|ADX):[^:]{1,40}$/.test(key);
+    const validStoredBase = (key, value) => isVenueSymbolKey(key) && isRecord(value)
+      && value.venue + ":" + value.symbol === key
+      && validText(value.provider, 80)
+      && Number.isSafeInteger(value.exchangeTimeMs) && value.exchangeTimeMs > 0
+      && Number.isSafeInteger(value.receiveTimeMs) && value.receiveTimeMs > 0
+      && Number.isSafeInteger(value.sequence) && value.sequence >= 0;
+    const validStoredInstrument = (key, value) => validStoredBase(key, value)
+      && validText(value.name, 160) && value.currency === "AED"
+      && validText(value.mic, 8) && Number.isFinite(value.tickSize) && value.tickSize > 0
+      && Number.isFinite(value.lotSize) && value.lotSize > 0;
+    const validStoredQuote = (key, value) => validStoredBase(key, value)
+      && Number.isFinite(value.bid) && value.bid >= 0
+      && Number.isFinite(value.ask) && value.ask >= value.bid
+      && (value.bidSize === null || (Number.isFinite(value.bidSize) && value.bidSize >= 0))
+      && (value.askSize === null || (Number.isFinite(value.askSize) && value.askSize >= 0));
+    const validStoredTrade = (key, value) => validStoredBase(key, value)
+      && Number.isFinite(value.price) && value.price > 0
+      && Number.isFinite(value.size) && value.size > 0;
+    const validStoredBar = (key, bar) => {
+      const match = /^(DFM|ADX):([^:]{1,40}):(1m|5m|15m|30m|1h|1d)$/.exec(key);
+      return !!match && isRecord(bar) && bar.venue === match[1] && bar.symbol === match[2]
+        && bar.timeframe === match[3] && Number.isSafeInteger(bar.time) && bar.time > 0
+        && ["open", "high", "low", "close"].every(field => Number.isFinite(bar[field]) && bar[field] > 0)
+        && Number.isFinite(bar.volume) && bar.volume >= 0
+        && bar.high >= Math.max(bar.open, bar.close) && bar.low <= Math.min(bar.open, bar.close)
+        && bar.high >= bar.low && validStoredBase(match[1] + ":" + match[2], bar);
+    };
+    const allEntriesValid = (field, predicate) => saved[field].every(([key, value]) => predicate(key, value));
+    if (!allEntriesValid("instruments", validStoredInstrument)
+      || !allEntriesValid("quotes", validStoredQuote)
+      || !allEntriesValid("trades", validStoredTrade)
+      || !allEntriesValid("history", (key, value) => Array.isArray(value)
+        && value.length <= 5000 && value.every(bar => validStoredBar(key, bar)))
+      || !allEntriesValid("sequences", (key, value) => key.length <= 256
+        && Number.isSafeInteger(value) && value >= 0)
+      || !allEntriesValid("lastMarketEventAtByKey", (key, value) =>
+        isVenueSymbolKey(key) && Number.isSafeInteger(value) && value > 0)
+      || !(saved.lastEventAt === null || (Number.isSafeInteger(saved.lastEventAt) && saved.lastEventAt > 0))
+      || !(saved.lastProvider === null || validText(saved.lastProvider, 80))) {
+      throw new Error("invalid_state_contents");
+    }
     for (const [key, value] of saved.instruments) instruments.set(key, value);
     for (const [key, value] of saved.quotes) quotes.set(key, value);
     for (const [key, value] of saved.trades) trades.set(key, value);
-    for (const [key, value] of saved.history) {
-      if (Array.isArray(value)) history.set(key, value.slice(-5000));
-    }
+    for (const [key, value] of saved.history) history.set(key, value.slice(-5000));
     for (const [key, value] of saved.sequences) sequences.set(key, value);
     for (const [key, value] of saved.lastMarketEventAtByKey) lastMarketEventAtByKey.set(key, value);
-    lastEventAt = Number.isSafeInteger(saved.lastEventAt) ? saved.lastEventAt : null;
-    lastProvider = typeof saved.lastProvider === "string" ? saved.lastProvider : null;
+    lastEventAt = saved.lastEventAt;
+    lastProvider = saved.lastProvider;
     persistenceState = "saved";
   } catch (error) {
     if (error.code === "ENOENT") persistenceState = "ready";

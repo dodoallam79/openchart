@@ -23,7 +23,7 @@ Keep the service on a private interface. Do not expose the ingest endpoint publi
 - `GET /v1/status` — `unavailable`, `connected`, or `stale` based on the latest accepted event.
 - `GET /v1/markets` — current instrument, quote, and last-trade snapshots plus freshness.\n- `GET /v1/history?venue=DFM&symbol=...&timeframe=1d&limit=300` — stored OHLCV bars (up to 1,000 returned; 5,000 retained per series).
 
-The current implementation stores snapshots in memory. Restarting the process clears them. Historical OHLCV persistence and the OpenChart chart-server integration are not implemented by this gateway yet.
+The current implementation stores snapshots and OHLCV bars in memory. Restarting the process clears them. A same-origin proxy is available in the Node development server at `/api/market-data/status`, `/api/market-data/markets`, and `/api/market-data/history`; the chart UI and native Rattle server are not yet wired to these routes.
 
 ## Ingest endpoint
 
@@ -59,5 +59,5 @@ Timestamps are Unix milliseconds. Sequence numbers are checked independently for
 - No WebSocket/SSE push yet; consumers poll the read endpoints.
 - No market-depth endpoint. Do not infer depth from quotes.
 - No automatic ICE connection, authentication, entitlement discovery, or symbol mapping.
-- Freshness is based on the most recent accepted event across the service; a production feed monitor should track freshness per venue and instrument.
+- Status is exposed independently for DFM and ADX; per-instrument freshness is included in market snapshots. A production feed monitor should additionally enforce vendor heartbeat and sequence-gap semantics.
 - This is an internal integration boundary, not a public data redistribution service.

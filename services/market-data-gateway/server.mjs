@@ -14,6 +14,7 @@ const host = process.env.OPENCHART_GATEWAY_HOST || "127.0.0.1";
 const port = Number(process.env.OPENCHART_GATEWAY_PORT || 8091);
 const ingestToken = process.env.OPENCHART_INGEST_TOKEN || "";
 const maxBodyBytes = 256 * 1024;
+const maxStateBytes = 50 * 1024 * 1024;
 const maxAgeMs = 30_000;
 const stateFile = process.env.OPENCHART_GATEWAY_STATE_FILE ? path.resolve(process.env.OPENCHART_GATEWAY_STATE_FILE) : "";
 let persistenceState = stateFile ? "loading" : "disabled";
@@ -68,16 +69,25 @@ async function persistState() {
 async function restoreState() {
   if (!stateFile) return;
   try {
+    const stat = await fs.stat(stateFile);
+    if (stat.size > maxStateBytes) throw new Error("state_file_too_large");
     const saved = JSON.parse(await fs.readFile(stateFile, "utf8"));
     if (!saved || saved.version !== 1) throw new Error("unsupported_state_version");
-    for (const [key, value] of saved.instruments || []) instruments.set(key, value);
-    for (const [key, value] of saved.quotes || []) quotes.set(key, value);
-    for (const [key, value] of saved.trades || []) trades.set(key, value);
-    for (const [key, value] of saved.history || []) {
+    const collections = ["instruments", "quotes", "trades", "history", "sequences", "lastMarketEventAtByKey"];
+    for (const field of collections) {
+      if (!Array.isArray(saved[field]) || saved[field].some(entry =>
+        !Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string")) {
+        throw new Error("invalid_state_file");
+      }
+    }
+    for (const [key, value] of saved.instruments) instruments.set(key, value);
+    for (const [key, value] of saved.quotes) quotes.set(key, value);
+    for (const [key, value] of saved.trades) trades.set(key, value);
+    for (const [key, value] of saved.history) {
       if (Array.isArray(value)) history.set(key, value.slice(-5000));
     }
-    for (const [key, value] of saved.sequences || []) sequences.set(key, value);
-    for (const [key, value] of saved.lastMarketEventAtByKey || []) lastMarketEventAtByKey.set(key, value);
+    for (const [key, value] of saved.sequences) sequences.set(key, value);
+    for (const [key, value] of saved.lastMarketEventAtByKey) lastMarketEventAtByKey.set(key, value);
     lastEventAt = Number.isSafeInteger(saved.lastEventAt) ? saved.lastEventAt : null;
     lastProvider = typeof saved.lastProvider === "string" ? saved.lastProvider : null;
     persistenceState = "saved";

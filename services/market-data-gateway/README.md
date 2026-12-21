@@ -46,7 +46,7 @@ Body may be one event or an array of up to 500 events. Each event requires:
 }
 ```
 
-Instrument fields: `name`, `currency`, `mic`, `tickSize`, `lotSize`; optional `status`.
+Instrument fields: `name`, `currency` (must be `AED`), `mic`, `tickSize`, `lotSize`; optional `status`.
 
 Quote fields: `bid`, `ask`; optional `bidSize`, `askSize`.
 
@@ -54,7 +54,7 @@ Trade fields: `price`, `size`.
 
 Bar fields: `timeframe` (`1m`, `5m`, `15m`, `30m`, `1h`, `1d`), `barTimeMs`, `open`, `high`, `low`, `close`, `volume`. Repeated updates for the same bar timestamp replace that bar; returned bars are sorted by timestamp.
 
-Timestamps are Unix milliseconds. Sequence numbers are checked independently for each venue/symbol/event type. Duplicate or out-of-order events are rejected. Provider-native precision and event semantics must be mapped by the licensed bridge; this gateway does not infer them.
+Timestamps are Unix milliseconds. Sequence numbers are checked independently for each provider/venue/symbol/event type, so a provider failover can begin with its own sequence range. Duplicate or out-of-order events are rejected. Provider-native precision and event semantics must be mapped by the licensed bridge; this gateway does not infer them.
 
 ## Operational limitations
 

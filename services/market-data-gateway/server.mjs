@@ -19,7 +19,6 @@ const quotes = new Map();
 const trades = new Map();
 const history = new Map();
 const sequences = new Map();
-const lastEventAtByKey = new Map();
 const lastMarketEventAtByKey = new Map();
 let lastEventAt = null;
 let lastProvider = null;
@@ -148,9 +147,10 @@ function applyEvent(event) {
   }
 
   sequences.set(seqKey, event.sequence);
-  lastEventAt = event.receiveTimeMs;
-  lastEventAtByKey.set(key, event.receiveTimeMs);
-  if (event.type !== "instrument") lastMarketEventAtByKey.set(key, event.receiveTimeMs);
+  if (event.type !== "instrument") {
+    lastEventAt = event.receiveTimeMs;
+    lastMarketEventAtByKey.set(key, event.receiveTimeMs);
+  }
   lastProvider = event.provider;
   return { ok: true };
 }
@@ -199,7 +199,7 @@ const server = http.createServer(async (req, res) => {
       instruments: [...instruments.values()].map((item) => ({ ...item,
         feed: freshness(Date.now(), lastMarketEventAtByKey.get(item.venue + ":" + item.symbol)) })),
       quotes: [...quotes.values()].map((item) => ({ ...item,
-        feed: freshness(Date.now(), lastEventAtByKey.get(item.venue + ":" + item.symbol)) })),
+        feed: freshness(Date.now(), lastMarketEventAtByKey.get(item.venue + ":" + item.symbol)) })),
       trades: [...trades.values()].map((item) => ({ ...item,
         feed: freshness(Date.now(), lastEventAtByKey.get(item.venue + ":" + item.symbol)) })),
       historySeries: [...history.keys()],

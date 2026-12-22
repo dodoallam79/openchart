@@ -84,8 +84,7 @@ async function restoreState() {
     if (!saved || saved.version !== 1) throw new Error("unsupported_state_version");
     const collections = ["instruments", "quotes", "trades", "history", "sequences", "lastMarketEventAtByKey"];
     if (saved.lastProviderByVenue !== undefined) collections.push("lastProviderByVenue");
-    for (const field of collections) {
-      const collectionLimits = { instruments: maxInstruments, quotes: maxQuotes, trades: maxTrades,
+    const collectionLimits = { instruments: maxInstruments, quotes: maxQuotes, trades: maxTrades,
       history: maxHistorySeries, sequences: maxSequenceKeys, lastMarketEventAtByKey: maxMarketKeys,
       lastProviderByVenue: 2 };
     for (const field of collections) {

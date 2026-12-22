@@ -16,6 +16,12 @@ const ingestToken = process.env.OPENCHART_INGEST_TOKEN || "";
 const maxBodyBytes = 256 * 1024;
 const maxStateBytes = 50 * 1024 * 1024;
 const maxAgeMs = 30_000;
+const maxInstruments = 5_000;
+const maxQuotes = 5_000;
+const maxTrades = 5_000;
+const maxHistorySeries = 30_000;
+const maxSequenceKeys = 25_000;
+const maxMarketKeys = 5_000;
 const DATA_MODES = ["real_time", "delayed", "end_of_day", "historical", "unspecified"];
 const stateFile = process.env.OPENCHART_GATEWAY_STATE_FILE ? path.resolve(process.env.OPENCHART_GATEWAY_STATE_FILE) : "";
 let persistenceState = stateFile ? "loading" : "disabled";
@@ -79,7 +85,11 @@ async function restoreState() {
     const collections = ["instruments", "quotes", "trades", "history", "sequences", "lastMarketEventAtByKey"];
     if (saved.lastProviderByVenue !== undefined) collections.push("lastProviderByVenue");
     for (const field of collections) {
-      if (!Array.isArray(saved[field]) || saved[field].some(entry =>
+      const collectionLimits = { instruments: maxInstruments, quotes: maxQuotes, trades: maxTrades,
+      history: maxHistorySeries, sequences: maxSequenceKeys, lastMarketEventAtByKey: maxMarketKeys,
+      lastProviderByVenue: 2 };
+    for (const field of collections) {
+      if (!Array.isArray(saved[field]) || saved[field].length > collectionLimits[field] || saved[field].some(entry =>
         !Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string")) {
         throw new Error("invalid_state_file");
       }
@@ -193,11 +203,15 @@ function validText(value, max = 80) {
   return typeof value === "string" && value.length > 0 && value.length <= max;
 }
 
+function validIdentifier(value, max) {
+  return validText(value, max) && !value.includes(":") && !/[\\u0000-\\u001f\\u007f]/.test(value);
+}
+
 function validateBase(event) {
   return event && typeof event === "object"
     && (event.venue === "DFM" || event.venue === "ADX")
-    && validText(event.symbol, 40)
-    && validText(event.provider, 80)
+    && validIdentifier(event.symbol, 40)
+    && validIdentifier(event.provider, 80)
     && Number.isSafeInteger(event.exchangeTimeMs) && event.exchangeTimeMs > 0
     && Number.isSafeInteger(event.receiveTimeMs) && event.receiveTimeMs > 0
     && (event.providerTimeMs === undefined || (Number.isSafeInteger(event.providerTimeMs) && event.providerTimeMs > 0))
@@ -219,6 +233,25 @@ function applyEvent(event) {
   const previousSequence = sequences.get(seqKey);
   if (previousSequence !== undefined && event.sequence <= previousSequence) {
     return { ok: false, error: "duplicate_or_out_of_order_sequence" };
+  }
+  if (previousSequence === undefined && sequences.size >= maxSequenceKeys) {
+    return { ok: false, error: "sequence_capacity_reached" };
+  }
+  if (event.type === "instrument" && !instruments.has(key) && instruments.size >= maxInstruments) {
+    return { ok: false, error: "instrument_capacity_reached" };
+  }
+  if (event.type === "quote" && !quotes.has(key) && quotes.size >= maxQuotes) {
+    return { ok: false, error: "quote_capacity_reached" };
+  }
+  if (event.type === "trade" && !trades.has(key) && trades.size >= maxTrades) {
+    return { ok: false, error: "trade_capacity_reached" };
+  }
+  if (event.type === "bar" && !history.has(key + ":" + event.timeframe) && history.size >= maxHistorySeries) {
+    return { ok: false, error: "history_series_capacity_reached" };
+  }
+  if (event.type !== "instrument" && !lastMarketEventAtByKey.has(key)
+    && lastMarketEventAtByKey.size >= maxMarketKeys) {
+    return { ok: false, error: "market_key_capacity_reached" };
   }
 
   if (event.type === "instrument") {

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenChart UAE | الأسواق الإماراتية</title>
+<style>
+:root{color-scheme:light;--ink:#172536;--muted:#687789;--line:#e3e9ef;--panel:#fff;--bg:#f3f6fa;--blue:#1263a5;--navy:#10283f;--green:#07845c;--red:#c34444}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+header{height:70px;background:var(--navy);color:#fff;border-bottom:1px solid #28435a;display:flex;align-items:center;justify-content:space-between;padding:0 max(20px,calc((100vw - 1240px)/2))}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.3px}.brand span{color:#65b8e8}.tag{font-size:11px;color:var(--muted);background:#eef2f6;padding:5px 9px;border-radius:20px}.nav{display:flex;gap:22px;color:#d7e4ef;font-size:13px}.nav a{color:inherit;text-decoration:none}.header-tag{font-size:11px;border:1px solid #45617a;color:#d7e4ef;padding:5px 10px;border-radius:20px}
+main{max-width:1240px;margin:30px auto;padding:0 20px}.intro{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px}.intro h1{font-size:25px;letter-spacing:-.6px;margin:0 0 4px}.intro p{margin:0;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 2px 8px rgba(16,40,63,.025)}.panel h2{font-size:14px;margin:0 0 12px}.status{display:flex;align-items:center;gap:9px;font-weight:650}.dot{width:9px;height:9px;border-radius:50%;background:#98a2b3}.dot.connected{background:#12b76a}.dot.stale{background:#f79009}
+.meta{font-size:12px;color:var(--muted);margin-top:4px}.session{font-size:12px;color:var(--blue);margin-top:6px;font-weight:650}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:var(--muted);font-size:11px;font-weight:650;letter-spacing:.04em;padding:10px 9px;border-bottom:1px solid var(--line)}td{padding:11px 9px;border-bottom:1px solid #f0f1f3;font-variant-numeric:tabular-nums}tr:last-child td{border-bottom:0}tbody tr[data-symbol]{cursor:pointer}tbody tr[data-symbol]:hover{background:#f8faff}.symbol{font-weight:700}.sub{font-size:11px;color:var(--muted)}.empty{text-align:center;color:var(--muted);padding:26px}
+.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:10px}select,button,input{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;color:var(--ink)}button{cursor:pointer;color:var(--blue);font-weight:650}.notice{font-size:12px;color:var(--muted);margin-top:12px}.hero{background:linear-gradient(115deg,#10283f,#174b70);color:#fff;border-radius:18px;padding:25px 27px;margin:0 0 18px;display:flex;justify-content:space-between;align-items:center;gap:20px}.hero h1{font-size:27px;margin:0 0 5px}.hero p{margin:0;color:#d2e1ed}.hero-pill{border:1px solid #6b8ca6;background:#ffffff12;border-radius:30px;padding:8px 13px;font-size:12px;white-space:nowrap}.market-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:16px}.market-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:17px}.market-card-top{display:flex;align-items:center;justify-content:space-between}.market-card h2{margin:0;font-size:15px}.exchange-code{font-size:11px;font-weight:750;color:#17649a;background:#eaf4fb;padding:5px 9px;border-radius:20px}.market-card p{font-size:12px;color:var(--muted);margin:7px 0 0}.widget-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.widget-frame{height:360px;border:0;width:100%;display:block}.widget-caption{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.widget-caption h2{margin:0}.delay-label{font-size:11px;color:#875d13;background:#fff6df;border:1px solid #f3dfaa;border-radius:20px;padding:4px 9px}.section-heading{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:22px 0 12px}.section-heading h2{margin:0;font-size:18px}.section-heading p{margin:3px 0 0;color:var(--muted);font-size:12px}.data-note{border-right:3px solid #d69e36;background:#fff9e9;color:#71551d;padding:10px 13px;border-radius:8px;font-size:12px;margin:12px 0 16px}.chart-box{height:280px;position:relative;margin:10px 0 14px;border:1px solid #eef0f3;border-radius:8px;background:linear-gradient(180deg,#fff,#fcfcfd)}#candle-chart{display:block;width:100%;height:100%}.chart-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;pointer-events:none}
+@media(max-width:700px){.nav{display:none}.market-cards,.widget-grid{grid-template-columns:1fr}.hero{align-items:flex-start;flex-direction:column}.widget-frame{height:320px}.grid{grid-template-columns:1fr}.intro{align-items:flex-start;flex-direction:column}header{padding:0 16px}main{padding:0 12px;margin:18px auto}.panel{padding:13px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><span>◈</span> OpenChart <span style="color:#d7e4ef;font-weight:500">UAE</span></div><nav class="nav"><a href="#markets-overview">الأسواق</a><a href="#market-instruments">الأسهم</a><a href="#charts">الرسوم البيانية</a><a href="#history-title">البيانات التاريخية</a></nav><div class="header-tag">أسواق الإمارات</div></header>
+<main>
+<section class="hero"><div><h1>الأسواق الإماراتية في مكان واحد</h1><p>تابع سوق دبي المالي وسوق أبوظبي للأوراق المالية وحركة الأسهم من لوحة موحدة.</p></div><div class="hero-pill" id="updated">جارٍ التحقق من حالة البيانات…</div></section><section id="markets-overview" class="market-cards"><article class="market-card"><div class="market-card-top"><h2>سوق دبي المالي</h2><span class="exchange-code">DFM</span></div><p>الأسهم المدرجة ومتابعة حركة السوق.</p><div class="status" style="margin-top:13px"><span class="dot" id="dfm-dot"></span><span id="dfm-state">جارٍ التحقق</span></div><div class="meta" id="dfm-meta">بانتظار استجابة بوابة البيانات</div><div class="session" id="dfm-session">الجدول المعتاد: جارٍ التحقق…</div></article><article class="market-card"><div class="market-card-top"><h2>سوق أبوظبي للأوراق المالية</h2><span class="exchange-code">ADX</span></div><p>الأسهم المدرجة ومتابعة حركة السوق.</p><div class="status" style="margin-top:13px"><span class="dot" id="adx-dot"></span><span id="adx-state">جارٍ التحقق</span></div><div class="meta" id="adx-meta">بانتظار استجابة بوابة البيانات</div><div class="session" id="adx-session">الجدول المعتاد: جارٍ التحقق…</div></article></section><section id="charts" class="panel" style="margin-bottom:16px"><div class="widget-caption"><div><h2>متابعة الأسعار والرسوم البيانية</h2><div class="meta">عرض مرئي من TradingView — ليس تغذية بيانات داخلية للمنصة</div></div><span class="delay-label">بيانات متأخرة · حتى 15 دقيقة حسب التغطية</span></div><div class="widget-grid"><div><div class="meta" style="font-weight:700;margin:0 0 6px">إعمار العقارية · DFM:EMAAR</div><iframe class="widget-frame" title="TradingView DFM EMAAR delayed market chart" loading="lazy" referrerpolicy="origin" src="https://www.tradingview.com/widgetembed/?symbol=DFM%3AEMAAR&interval=D&hidesidetoolbar=1&symboledit=0&saveimage=0&toolbarbg=f3f6fa&studies=%5B%5D&theme=light&style=1&timezone=Asia%2FDubai&withdateranges=1&hideideas=1&allow_symbol_change=0"></iframe></div><div><div class="meta" style="font-weight:700;margin:0 0 6px">الدار العقارية · ADX:ALDAR</div><iframe class="widget-frame" title="TradingView ADX Aldar delayed market chart" loading="lazy" referrerpolicy="origin" src="https://www.tradingview.com/widgetembed/?symbol=ADX%3AALDAR&interval=D&hidesidetoolbar=1&symboledit=0&saveimage=0&toolbarbg=f3f6fa&studies=%5B%5D&theme=light&style=1&timezone=Asia%2FDubai&withdateranges=1&hideideas=1&allow_symbol_change=0"></iframe></div></div><div class="notice">يتم تحميل الرسوم من TradingView مباشرة. لا يتم نسخ الأسعار إلى قاعدة بيانات OpenChart أو استخدامها في جدول الأسعار الداخلي. قد تختلف إتاحة الرمز أو تأخير بياناته حسب تغطية مزود البيانات.</div></section>
+<div class="notice" style="margin:0 0 16px">ملاحظة: حالة الجلسة محسوبة من الجدول الأسبوعي المعتاد بتوقيت دبي. لم يتم ربط العطلات الرسمية أو التغييرات الاستثنائية؛ لذلك لا تمثل حالة فتح وإغلاق رسمية.</div><section id="market-instruments" class="panel" style="margin-bottom:16px"><div class="widget-caption"><h2>الأسهم وأسعار السوق</h2><span class="delay-label">تتطلب ربط مزود بيانات مرخص</span></div><div class="toolbar"><label for="venue-filter">السوق</label><select id="venue-filter"><option value="all">كل الأسواق</option><option value="DFM">سوق دبي DFM</option><option value="ADX">سوق أبوظبي ADX</option></select><input id="symbol-search" type="search" placeholder="ابحث بالرمز أو اسم الشركة" aria-label="ابحث بالرمز أو اسم الشركة"></div><div class="table-wrap"><table><thead><tr><th>السوق</th><th>الرمز</th><th>الشركة</th><th>طلب (درهم)</th><th>عرض (درهم)</th><th>آخر سعر (درهم)</th><th>حالة السوق</th><th>مصدر البيانات</th></tr></thead><tbody id="markets"><tr><td colspan="7" class="empty">لا توجد بيانات سوق مستلمة. لن نعرض أسعاراً تجريبية على أنها أسعار حقيقية.</td></tr></tbody></table></div><div class="notice">اختر سهماً لعرض الشموع التاريخية المتاحة. لا تظهر الأسعار وأحجام التداول إلا عند ورودها من مزود البيانات المتصل.</div></section>
+<section class="panel"><h2 id="history-title">البيانات التاريخية OHLCV</h2><div class="toolbar"><label for="timeframe">الفترة</label><select id="timeframe"><option>1d</option><option>1h</option><option>30m</option><option>15m</option><option>5m</option><option>1m</option></select><button id="load-history" disabled>تحميل البيانات</button><button id="export-history" disabled>تصدير CSV</button><span class="meta" id="history-meta">اختر سهماً من الجدول أعلاه.</span></div><div class="chart-box"><canvas id="candle-chart" aria-label="Historical OHLC candlestick chart"></canvas><div class="chart-empty" id="chart-empty">اختر سهماً تتوفر له بيانات تاريخية لعرض الرسم البياني.</div></div><div class="table-wrap"><table><thead><tr><th>الوقت (UTC)</th><th>الافتتاح</th><th>الأعلى</th><th>الأدنى</th><th>الإغلاق</th><th>حجم التداول</th></tr></thead><tbody id="history"><tr><td colspan="6" class="empty">لم يتم اختيار سهم.</td></tr></tbody></table></div></section>
+</main>
+<script src="uae-market-calendar.js"></script><script src="uae-market-data.js"></script>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);let selected=null;let historyRequestId=0;let instruments=[],quotes=[],trades=[],currentBars=[],marketSnapshot={instruments:[],quotes:[],trades:[]};
+function money(v,tickSize){if(!Number.isFinite(v))return "—";const fixed=Number(tickSize||0.01).toFixed(8).replace(/0+$/,"");const decimals=Math.max(0,Math.min(6,(fixed.split(".")[1]||"").length));return UAEMarketData.formatAED(v,decimals)}
+function renderScheduledSessions(){
+ const now=Date.now();
+ ["DFM","ADX"].forEach(venue=>{
+  const session=UAESessionCalendar.getScheduledSession(now);
+  const names={pre_open:"Pre-opening",continuous:"Continuous trading",pre_close:"Pre-closing",trade_at_last:"Trade-at-last",closed:"Outside standard session"};
+  const el=$(venue.toLowerCase()+"-session");
+  el.textContent="Standard schedule: "+names[session.phase]+" · "+session.localTime+" UAE";
+ });
+}
+function stateCard(venue,value){
+ const state=value&&value.state||"unavailable";$(""+venue.toLowerCase()+"-state").textContent=UAEMarketData.feedLabel(value);
+ $(""+venue.toLowerCase()+"-dot").className="dot "+state;
+ const age=value&&Number.isFinite(value.ageMs)?Math.round(value.ageMs/1000)+"s ago":"No market events received";
+ const provider=value&&value.provider?" · "+value.provider:"";
+ $(""+venue.toLowerCase()+"-meta").textContent=age+provider;
+}
+function cell(row,value,cls){const td=document.createElement("td");if(cls)td.className=cls;td.textContent=value;row.appendChild(td)}function drawCandles(bars){
+ const canvas=$("candle-chart"),empty=$("chart-empty"),ctx=canvas.getContext("2d");
+ const width=canvas.clientWidth,height=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+ canvas.width=Math.max(1,Math.floor(width*dpr));canvas.height=Math.max(1,Math.floor(height*dpr));
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
+ if(!bars||!bars.length){empty.style.display="grid";return}
+ empty.style.display="none";
+ const pad={left:12,right:72,top:14,bottom:26},plotW=width-pad.left-pad.right,plotH=height-pad.top-pad.bottom;
+ const low=Math.min(...bars.map(b=>b.low)),high=Math.max(...bars.map(b=>b.high)),span=high-low||Math.max(high*0.01,0.01);
+ const min=low-span*.06,max=high+span*.06,scaleY=v=>pad.top+(max-v)/(max-min)*plotH;
+ ctx.font="11px system-ui";ctx.textAlign="right";ctx.textBaseline="middle";
+ for(let i=0;i<=4;i++){const y=pad.top+plotH*i/4,val=max-(max-min)*i/4;ctx.strokeStyle="#eef0f3";ctx.beginPath();ctx.moveTo(pad.left,y);ctx.lineTo(width-pad.right,y);ctx.stroke();ctx.fillStyle="#667085";ctx.fillText(val.toFixed(3),width-8,y)}
+ const step=plotW/bars.length,candleW=Math.max(2,Math.min(12,step*.62));
+ bars.forEach((bar,i)=>{const x=pad.left+step*(i+.5),up=bar.close>=bar.open,color=up?"#067647":"#b42318",yO=scaleY(bar.open),yC=scaleY(bar.close);
+ ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,scaleY(bar.high));ctx.lineTo(x,scaleY(bar.low));ctx.stroke();
+ const top=Math.min(yO,yC),body=Math.max(1,Math.abs(yC-yO));ctx.fillRect(x-candleW/2,top,candleW,body);
+ });
+ ctx.textAlign="left";ctx.textBaseline="alphabetic";ctx.fillStyle="#667085";ctx.fillText(new Date(bars[0].time).toLocaleDateString(),pad.left,height-7);ctx.textAlign="right";ctx.fillText(new Date(bars[bars.length-1].time).toLocaleDateString(),width-pad.right,height-7);
+}
+function renderMarkets(data){
+ instruments=data.instruments||[];quotes=data.quotes||[];trades=data.trades||[];
+ const body=$("markets");body.replaceChildren();
+ if(!instruments.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=8;td.className="empty";td.textContent="لا توجد بيانات سوق مستلمة. لن نعرض أسعاراً تجريبية على أنها أسعار حقيقية.";tr.appendChild(td);body.appendChild(tr);return}
+ const venueFilter=$("venue-filter").value,term=$("symbol-search").value.trim().toLowerCase();
+ const visible=instruments.filter(inst=>(venueFilter==="all"||inst.venue===venueFilter)&&(!term||inst.symbol.toLowerCase().includes(term)||inst.name.toLowerCase().includes(term)));
+ if(!visible.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=8;td.className="empty";td.textContent="No instruments match this filter.";tr.appendChild(td);body.appendChild(tr);return}
+ visible.forEach(inst=>{
+  const q=quotes.find(x=>x.venue===inst.venue&&x.symbol===inst.symbol),t=trades.find(x=>x.venue===inst.venue&&x.symbol===inst.symbol);
+  const tr=document.createElement("tr");tr.dataset.symbol=inst.symbol;tr.dataset.venue=inst.venue;
+  cell(tr,inst.venue);const sym=document.createElement("td");sym.innerHTML="";const b=document.createElement("div");b.className="symbol";b.textContent=inst.symbol;sym.appendChild(b);const sub=document.createElement("div");sub.className="sub";sub.textContent=inst.currency+" · "+inst.mic;sym.appendChild(sub);tr.appendChild(sym);
+  cell(tr,inst.name);cell(tr,q?money(q.bid,inst.tickSize):"—");cell(tr,q?money(q.ask,inst.tickSize):"—");cell(tr,t?money(t.price,inst.tickSize):"—");cell(tr,(inst.status||"status unknown")+" · "+(inst.marketPhase||"phase unknown"));cell(tr,UAEMarketData.feedLabel(q?q.feed:(t?t.feed:inst.feed),q?q.dataMode:(t?t.dataMode:undefined)));
+  tr.addEventListener("click",()=>{selected={venue:inst.venue,symbol:inst.symbol,tickSize:inst.tickSize};$("history-title").textContent="Historical OHLCV · "+inst.venue+":"+inst.symbol;$("load-history").disabled=false;loadHistory()});
+  body.appendChild(tr);
+ });
+}
+async function refresh(){
+ try{
+  const status=await UAEMarketData.getStatus();stateCard("DFM",status.venues&&status.venues.DFM);stateCard("ADX",status.venues&&status.venues.ADX);
+  const data=await UAEMarketData.getMarkets();marketSnapshot=data;renderMarkets(marketSnapshot);$("updated").textContent="Updated "+new Date().toLocaleTimeString();
+ }catch(err){stateCard("DFM",{state:"unavailable"});stateCard("ADX",{state:"unavailable"});$("updated").textContent="Gateway unavailable";marketSnapshot={instruments:[],quotes:[],trades:[]};renderMarkets(marketSnapshot)}
+}
+async function loadHistory(){
+ if(!selected)return;
+ const requestId=++historyRequestId,active={...selected};
+ const tf=$("timeframe").value;$("history-meta").textContent="Loading…";
+ try{
+  const result=await UAEMarketData.getHistory(active.venue,active.symbol,tf,300);
+  if(requestId!==historyRequestId)return;
+  const body=$("history");body.replaceChildren();currentBars=result.bars||[];drawCandles(currentBars);$("export-history").disabled=!currentBars.length;
+  if(!result.bars||!result.bars.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.className="empty";td.textContent="No historical candles supplied for this instrument and timeframe.";tr.appendChild(td);body.appendChild(tr)}
+  else result.bars.slice().reverse().forEach(bar=>{const tr=document.createElement("tr");cell(tr,new Date(bar.time).toISOString().replace("T"," ").replace(".000Z",""));["open","high","low","close"].forEach(k=>cell(tr,money(bar[k],active.tickSize)));cell(tr,Number(bar.volume).toLocaleString());body.appendChild(tr)});
+  $("history-meta").textContent=result.count+" bars · "+(result.source||"provider not identified")+" · "+UAEMarketData.dataModeLabel(result.dataMode);
+ }catch(err){if(requestId!==historyRequestId)return;currentBars=[];drawCandles(currentBars);$("export-history").disabled=true;$("history-meta").textContent="History unavailable: "+err.message}
+}
+$("venue-filter").addEventListener("change",()=>renderMarkets(marketSnapshot));$("symbol-search").addEventListener("input",()=>renderMarkets(marketSnapshot));
+$("load-history").addEventListener("click",loadHistory);$("timeframe").addEventListener("change",()=>{if(selected)loadHistory()});
+$("export-history").addEventListener("click",()=>{
+ if(!selected||!currentBars.length)return;
+ const rows=[["time_utc","open_aed","high_aed","low_aed","close_aed","volume"]];
+ currentBars.forEach(b=>rows.push([new Date(b.time).toISOString(),b.open,b.high,b.low,b.close,b.volume]));
+ const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+ const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=selected.venue+"-"+selected.symbol+"-"+$("timeframe").value+".csv";a.click();URL.revokeObjectURL(url);
+});
+window.addEventListener("resize",()=>drawCandles(currentBars));renderScheduledSessions();setInterval(renderScheduledSessions,30000);refresh();setInterval(refresh,10000);
+})();
+</script>
+</body>
+</html>

@@ -13,7 +13,7 @@ One static native binary. No signup, no API keys, no subscriptions.
 [![Platform](https://img.shields.io/badge/platform-x86--64%20Linux-3b82f6)](#build-from-source)
 [![CI](https://github.com/KhairallahA/openchart/actions/workflows/ci.yml/badge.svg)](https://github.com/KhairallahA/openchart/actions/workflows/ci.yml)
 
-**[▶ Live Demo](https://khairallaha.github.io/openchart/)** · [Features](#features) · [Build from Source](#build-from-source) · [HTTP API](#http-api) · [Architecture](#architecture)
+**[▶ Live Demo](https://khairallaha.github.io/openchart/)** · [UAE Markets Dashboard](https://khairallaha.github.io/openchart/uae.html) · [Features](#features) · [Build from Source](#build-from-source) · [HTTP API](#http-api) · [Architecture](#architecture)
 
 <img src="docs/screenshot.png" alt="OpenChart terminal showing BTCUSD 15m candlesticks with EMA 20/50, Bollinger Bands, Supertrend, Fibonacci retracement, trendline, RSI & MACD panes, active long position with SL/TP, pending limit order, price alert, and order ticket" width="100%">
 
@@ -51,6 +51,8 @@ One static native binary. No signup, no API keys, no subscriptions.
 ## Try It Instantly in Your Browser
 
 Open the **[Live Demo](https://khairallaha.github.io/openchart/)** (or append `?demo=1` for a pre-loaded chart showcase). Because GitHub Pages serves static files, the browser demo runs [`web/engine.js`](web/engine.js) — a faithful JavaScript port of the Rattle core crates — completely inside your tab with zero backend required.
+
+The UAE dashboard is a separate, read-only DFM/ADX interface. The static GitHub Pages copy provides the UI only; market values remain unavailable until a licensed feed is connected to a deployed gateway. For local development, the Node dev server exposes the dashboard at `http://127.0.0.1:8080/uae.html` and proxies the gateway when it is running. The [ICE integration assessment](docs/market-data/provider-access-assessment.md) documents DFM/ADX coverage, the distinction between streaming and historical API products, and the customer-specific requirements still needed before a real feed can be connected.
 
 To run the browser UI locally right now without installing Bazel or Rattle:
 

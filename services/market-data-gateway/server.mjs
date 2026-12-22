@@ -20,6 +20,7 @@ const maxInstruments = 5_000;
 const maxQuotes = 5_000;
 const maxTrades = 5_000;
 const maxHistorySeries = 30_000;
+const maxHistoryBars = 250_000;
 const maxSequenceKeys = 25_000;
 const maxMarketKeys = 5_000;
 const DATA_MODES = ["real_time", "delayed", "end_of_day", "historical", "unspecified"];
@@ -35,6 +36,7 @@ const history = new Map();
 const sequences = new Map();
 const lastMarketEventAtByKey = new Map();
 const lastProviderByVenue = new Map();
+let historyBarCount = 0;
 let lastEventAt = null;
 let lastProvider = null;
 
@@ -97,7 +99,7 @@ async function restoreState() {
     const isVenueSymbolKey = (key) => /^(DFM|ADX):[^:]{1,40}$/.test(key);
     const validStoredBase = (key, value) => isVenueSymbolKey(key) && isRecord(value)
       && value.venue + ":" + value.symbol === key
-      && validText(value.provider, 80)
+      && validIdentifier(value.symbol, 40) && validIdentifier(value.provider, 80)
       && Number.isSafeInteger(value.exchangeTimeMs) && value.exchangeTimeMs > 0
       && Number.isSafeInteger(value.receiveTimeMs) && value.receiveTimeMs > 0
       && (value.providerTimeMs === undefined || (Number.isSafeInteger(value.providerTimeMs) && value.providerTimeMs > 0))
@@ -127,7 +129,9 @@ async function restoreState() {
         && bar.high >= bar.low && validStoredBase(match[1] + ":" + match[2], bar);
     };
     const allEntriesValid = (field, predicate) => saved[field].every(([key, value]) => predicate(key, value));
-    if (!allEntriesValid("instruments", validStoredInstrument)
+    const restoredHistoryBarCount = saved.history.reduce((total, entry) => total + entry[1].length, 0);
+    if (restoredHistoryBarCount > maxHistoryBars
+      || !allEntriesValid("instruments", validStoredInstrument)
       || !allEntriesValid("quotes", validStoredQuote)
       || !allEntriesValid("trades", validStoredTrade)
       || !allEntriesValid("history", (key, value) => Array.isArray(value)
@@ -137,15 +141,16 @@ async function restoreState() {
       || !allEntriesValid("lastMarketEventAtByKey", (key, value) =>
         isVenueSymbolKey(key) && Number.isSafeInteger(value) && value > 0)
       || (saved.lastProviderByVenue !== undefined && !allEntriesValid("lastProviderByVenue",
-        (key, value) => ["DFM", "ADX"].includes(key) && validText(value, 80)))
+        (key, value) => ["DFM", "ADX"].includes(key) && validIdentifier(value, 80)))
       || !(saved.lastEventAt === null || (Number.isSafeInteger(saved.lastEventAt) && saved.lastEventAt > 0))
-      || !(saved.lastProvider === null || validText(saved.lastProvider, 80))) {
+      || !(saved.lastProvider === null || validIdentifier(saved.lastProvider, 80))) {
       throw new Error("invalid_state_contents");
     }
     for (const [key, value] of saved.instruments) instruments.set(key, value);
     for (const [key, value] of saved.quotes) quotes.set(key, value);
     for (const [key, value] of saved.trades) trades.set(key, value);
     for (const [key, value] of saved.history) history.set(key, value.slice(-5000));
+    historyBarCount = restoredHistoryBarCount;
     for (const [key, value] of saved.sequences) sequences.set(key, value);
     for (const [key, value] of saved.lastMarketEventAtByKey) lastMarketEventAtByKey.set(key, value);
     for (const [key, value] of (saved.lastProviderByVenue || [])) lastProviderByVenue.set(key, value);
@@ -301,9 +306,17 @@ function applyEvent(event) {
       provider: event.provider, sequence: event.sequence, dataMode };
     const existing = bars.findIndex((item) => item.time === bar.time);
     if (existing >= 0) bars[existing] = bar;
-    else bars.push(bar);
+    else {
+      if (historyBarCount >= maxHistoryBars) return { ok: false, error: "history_capacity_reached" };
+      bars.push(bar);
+      historyBarCount += 1;
+    }
     bars.sort((a, b) => a.time - b.time);
-    if (bars.length > 5000) bars.splice(0, bars.length - 5000);
+    if (bars.length > 5000) {
+      const removed = bars.length - 5000;
+      bars.splice(0, removed);
+      historyBarCount -= removed;
+    }
     history.set(historyKey, bars);
   } else if (event.type === "trade") {
     if (!Number.isFinite(event.price) || event.price <= 0

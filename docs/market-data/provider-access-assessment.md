@@ -111,3 +111,28 @@ A real ICE connection cannot be completed from public coverage pages alone. The 
 8. Display, non-display, storage and redistribution permissions for this application and deployment.
 
 Until those materials and a permitted test connection exist, the repository can be made adapter-ready but cannot truthfully report an ICE connection. Never insert sample or synthetic values into production market views.
+
+## Delayed-data API candidate review — 22 December 2026
+
+A marketplace listing was reviewed as a possible non-ICE route for a 15-minute-delayed DFM/ADX integration:
+
+- **oanor / UAE Stock Exchanges (ADX & DFM) API** publicly advertises both venues, a stated 15-minute delay, quote/history/screener/momentum/index endpoints, and UTC market timestamps.
+- Its published API contract requires a server-side `x-oanor-key`; quote requests support up to 20 tickers, and history supports 1m, 5m, 15m, 30m, 1h and 1d bars.
+- The listing currently advertises 50 free calls total, then paid plans starting at €23.40/month for 278,000 calls/month. These are marketplace-published commercial terms and may change.
+- The example history payload identifies its source as "UAE Stock Exchanges / ADX + DFM (TradingView)". The page is a marketplace listing by provider PremiumApi, not an exchange-issued data license.
+
+**Decision: candidate only; not integrated.** Public documentation does not establish the upstream exchange-data redistribution/display rights required to republish the data on a public OpenChart website. The marketplace's general terms place responsibility for lawful upstream services on the API provider, but do not themselves grant OpenChart exchange redistribution rights. Before integration, obtain written confirmation from the API provider covering (a) DFM and ADX source authorization, (b) public website display and redistribution, (c) caching/storage and historical chart rights, (d) commercial/non-commercial use, and (e) whether the 15-minute delay is guaranteed for every instrument and endpoint.
+
+Official exchange routes remain the preferred due-diligence starting points:
+- DFM [Market Data Providers](https://www.dfm.ae/the-exchange/market-information/marketdata-providers) describes authorized distributors for real-time, delayed, historical, trade and market-summary data.
+- ADX [Directory of Vendors](https://www.adx.ae/Members%20and%20Participants/Vendors/Directory%20of%20Vendors) describes vendors distributing trade and market-summary data through terminals, feeds and internet, on real-time, delayed or historical bases.
+
+Other publicly documented option:
+- Exegy announced DFM and ADX coverage in its Axiom consolidated feed in June 2026. Its announcement describes a real-time normalized feed and API delivery, but does not establish a delayed-data plan, public redistribution license, or pricing. It is therefore not selected for this 15-minute delayed requirement without a commercial response.
+
+References reviewed:
+- https://www.oanor.com/api/uae-stock-api
+- https://www.oanor.com/terms
+- https://www.dfm.ae/the-exchange/market-information/marketdata-providers
+- https://www.adx.ae/Members%20and%20Participants/Vendors/Directory%20of%20Vendors
+- https://www.exegy.com/market-data-coverage-middle-east/

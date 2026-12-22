@@ -203,7 +203,7 @@ function validText(value, max = 80) {
 }
 
 function validIdentifier(value, max) {
-  return validText(value, max) && !value.includes(":") && !/[\\u0000-\\u001f\\u007f]/.test(value);
+  return validText(value, max) && !value.includes(":") && !/[\u0000-\u001f\u007f]/.test(value);
 }
 
 function validateBase(event) {

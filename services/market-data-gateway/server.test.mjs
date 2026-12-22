@@ -146,6 +146,18 @@ test("gateway rejects unauthenticated ingestion and serves normalized snapshots"
   });
   assert.equal(invalidProviderTime.status, 422, "invalid ICE provider timestamps must be rejected");
 
+  const invalidSymbolKey = await fetch(base + "/internal/v1/events", {
+    method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ ...events[2], symbol: "BAD:KEY", sequence: 2 }),
+  });
+  assert.equal(invalidSymbolKey.status, 422, "symbols cannot contain the persistence key delimiter");
+
+  const invalidProviderKey = await fetch(base + "/internal/v1/events", {
+    method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ ...events[2], provider: "feed:collision", sequence: 1 }),
+  });
+  assert.equal(invalidProviderKey.status, 422, "provider identifiers cannot collide in sequence keys");
+
   const invalidMarketPhase = await fetch(base + "/internal/v1/events", {
     method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
     body: JSON.stringify({ type: "instrument", venue: "ADX", symbol: "TEST2", provider: "test-feed",

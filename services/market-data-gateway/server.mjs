@@ -21,7 +21,7 @@ const maxQuotes = 5_000;
 const maxTrades = 5_000;
 const maxHistorySeries = 30_000;
 const maxHistoryBars = 250_000;
-const maxSequenceKeys = 25_000;
+const maxSequenceKeys = 100_000;
 const maxMarketKeys = 5_000;
 const DATA_MODES = ["real_time", "delayed", "end_of_day", "historical", "unspecified"];
 const stateFile = process.env.OPENCHART_GATEWAY_STATE_FILE ? path.resolve(process.env.OPENCHART_GATEWAY_STATE_FILE) : "";
@@ -428,6 +428,9 @@ const server = http.createServer(async (req, res) => {
 });
 
 await restoreState();
+server.requestTimeout = 30_000;
+server.headersTimeout = 10_000;
+server.keepAliveTimeout = 5_000;
 server.listen(port, host, () => {
   console.log("OpenChart market-data gateway listening on http://" + host + ":" + port);
 });

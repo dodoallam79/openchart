@@ -17,6 +17,7 @@ jobs:
         run: node web/engine.test.mjs
       - run: node --test web/uae-market-data.test.mjs
       - run: node --test web/uae-market-calendar.test.mjs
+      - run: node --test web/uae-directory.test.mjs
       - name: Test UAE market-data gateway boundary
         run: node --test services/market-data-gateway/server.test.mjs
       - name: Test normalized NDJSON provider bridge

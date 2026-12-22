@@ -33,7 +33,7 @@ By default, snapshots and OHLCV bars are held in memory and restart clears them.
 
 Header: `Authorization: Bearer <OPENCHART_INGEST_TOKEN>`
 
-Body may be one event or an array of up to 500 events. Each event requires:
+Body may be one event or an array of up to 500 events. Each event requires `type`, `venue`, `symbol`, `provider`, `exchangeTimeMs`, and `sequence`. `providerTimeMs` and `dataMode` are optional. The gateway assigns `receiveTimeMs`; senders do not need to provide it. The following shows the common envelope:
 
 ```json
 {

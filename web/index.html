@@ -20,7 +20,13 @@ main{max-width:1240px;margin:30px auto;padding:0 20px}.intro{display:flex;justif
 <header><div class="brand"><span>◈</span> OpenChart <span style="color:#d7e4ef;font-weight:500">UAE</span></div><nav class="nav"><a href="#markets-overview">الأسواق</a><a href="#market-instruments">الأسهم</a><a href="#charts">الرسوم البيانية</a><a href="#history-title">البيانات التاريخية</a></nav><div class="header-tag">أسواق الإمارات</div></header>
 <main>
 <section class="hero"><div><h1>الأسواق الإماراتية في مكان واحد</h1><p>تابع سوق دبي المالي وسوق أبوظبي للأوراق المالية وحركة الأسهم من لوحة موحدة.</p></div><div class="hero-pill" id="updated">جارٍ التحقق من حالة البيانات…</div></section><section id="markets-overview" class="market-cards"><article class="market-card"><div class="market-card-top"><h2>سوق دبي المالي</h2><span class="exchange-code">DFM</span></div><p>الأسهم المدرجة ومتابعة حركة السوق.</p><div class="status" style="margin-top:13px"><span class="dot" id="dfm-dot"></span><span id="dfm-state">جارٍ التحقق</span></div><div class="meta" id="dfm-meta">بانتظار استجابة بوابة البيانات</div><div class="session" id="dfm-session">الجدول المعتاد: جارٍ التحقق…</div></article><article class="market-card"><div class="market-card-top"><h2>سوق أبوظبي للأوراق المالية</h2><span class="exchange-code">ADX</span></div><p>الأسهم المدرجة ومتابعة حركة السوق.</p><div class="status" style="margin-top:13px"><span class="dot" id="adx-dot"></span><span id="adx-state">جارٍ التحقق</span></div><div class="meta" id="adx-meta">بانتظار استجابة بوابة البيانات</div><div class="session" id="adx-session">الجدول المعتاد: جارٍ التحقق…</div></article></section><section id="charts" class="panel" style="margin-bottom:16px"><div class="widget-caption"><div><h2>متابعة الأسعار والرسوم البيانية</h2><div class="meta">عرض مرئي من TradingView — ليس تغذية بيانات داخلية للمنصة</div></div><span class="delay-label">بيانات متأخرة · حتى 15 دقيقة حسب التغطية</span></div><div class="widget-grid"><div><div class="meta" style="font-weight:700;margin:0 0 6px">إعمار العقارية · DFM:EMAAR</div><iframe class="widget-frame" title="TradingView DFM EMAAR delayed market chart" loading="lazy" referrerpolicy="origin" src="https://www.tradingview.com/widgetembed/?symbol=DFM%3AEMAAR&interval=D&hidesidetoolbar=1&symboledit=0&saveimage=0&toolbarbg=f3f6fa&studies=%5B%5D&theme=light&style=1&timezone=Asia%2FDubai&withdateranges=1&hideideas=1&allow_symbol_change=0"></iframe></div><div><div class="meta" style="font-weight:700;margin:0 0 6px">الدار العقارية · ADX:ALDAR</div><iframe class="widget-frame" title="TradingView ADX Aldar delayed market chart" loading="lazy" referrerpolicy="origin" src="https://www.tradingview.com/widgetembed/?symbol=ADX%3AALDAR&interval=D&hidesidetoolbar=1&symboledit=0&saveimage=0&toolbarbg=f3f6fa&studies=%5B%5D&theme=light&style=1&timezone=Asia%2FDubai&withdateranges=1&hideideas=1&allow_symbol_change=0"></iframe></div></div><div class="notice">يتم تحميل الرسوم من TradingView مباشرة. لا يتم نسخ الأسعار إلى قاعدة بيانات OpenChart أو استخدامها في جدول الأسعار الداخلي. قد تختلف إتاحة الرمز أو تأخير بياناته حسب تغطية مزود البيانات.</div></section>
-<div class="notice" style="margin:0 0 16px">ملاحظة: حالة الجلسة محسوبة من الجدول الأسبوعي المعتاد بتوقيت دبي. لم يتم ربط العطلات الرسمية أو التغييرات الاستثنائية؛ لذلك لا تمثل حالة فتح وإغلاق رسمية.</div><section id="market-instruments" class="panel" style="margin-bottom:16px"><div class="widget-caption"><h2>الأسهم وأسعار السوق</h2><span class="delay-label">تتطلب ربط مزود بيانات مرخص</span></div><div class="toolbar"><label for="venue-filter">السوق</label><select id="venue-filter"><option value="all">كل الأسواق</option><option value="DFM">سوق دبي DFM</option><option value="ADX">سوق أبوظبي ADX</option></select><input id="symbol-search" type="search" placeholder="ابحث بالرمز أو اسم الشركة" aria-label="ابحث بالرمز أو اسم الشركة"></div><div class="table-wrap"><table><thead><tr><th>السوق</th><th>الرمز</th><th>الشركة</th><th>طلب (درهم)</th><th>عرض (درهم)</th><th>آخر سعر (درهم)</th><th>حالة السوق</th><th>مصدر البيانات</th></tr></thead><tbody id="markets"><tr><td colspan="7" class="empty">لا توجد بيانات سوق مستلمة. لن نعرض أسعاراً تجريبية على أنها أسعار حقيقية.</td></tr></tbody></table></div><div class="notice">اختر سهماً لعرض الشموع التاريخية المتاحة. لا تظهر الأسعار وأحجام التداول إلا عند ورودها من مزود البيانات المتصل.</div></section>
+<div class="notice" style="margin:0 0 16px">ملاحظة: حالة الجلسة محسوبة من الجدول الأسبوعي المعتاد بتوقيت دبي. لم يتم ربط العطلات الرسمية أو التغييرات الاستثنائية؛ لذلك لا تمثل حالة فتح وإغلاق رسمية.</div>
+<section id="company-directory" class="panel" style="margin-bottom:16px">
+ <div class="widget-caption"><div><h2>دليل الشركات المدرجة</h2><div class="meta">قائمة متابعة أولية من رموز منشورة في أدلة البورصتين — ليست قائمة شاملة لكل الأوراق المالية.</div></div><span class="exchange-code">بدون أسعار تقديرية</span></div>
+ <div class="toolbar"><label for="directory-venue">السوق</label><select id="directory-venue"><option value="all">كل الأسواق</option><option value="DFM">دبي DFM</option><option value="ADX">أبوظبي ADX</option></select><input id="directory-search" type="search" placeholder="ابحث عن شركة أو رمز" aria-label="ابحث عن شركة أو رمز"></div>
+ <div id="directory-results" class="market-cards"></div>
+ <div class="notice">مصادر التحقق: <a href="https://www.dfm.ae/the-exchange/market-information/listed-securities" target="_blank" rel="noopener">دليل الأوراق المالية في سوق دبي</a> · <a href="https://www.adx.ae/en/issuers/issuers-information/issuers-directory" target="_blank" rel="noopener">دليل الشركات في سوق أبوظبي</a>. يرجى الرجوع إلى الدليل الرسمي للتحقق من حالة الإدراج الحالية.</div>
+</section><section id="market-instruments" class="panel" style="margin-bottom:16px"><div class="widget-caption"><h2>الأسهم وأسعار السوق</h2><span class="delay-label">تتطلب ربط مزود بيانات مرخص</span></div><div class="toolbar"><label for="venue-filter">السوق</label><select id="venue-filter"><option value="all">كل الأسواق</option><option value="DFM">سوق دبي DFM</option><option value="ADX">سوق أبوظبي ADX</option></select><input id="symbol-search" type="search" placeholder="ابحث بالرمز أو اسم الشركة" aria-label="ابحث بالرمز أو اسم الشركة"></div><div class="table-wrap"><table><thead><tr><th>السوق</th><th>الرمز</th><th>الشركة</th><th>طلب (درهم)</th><th>عرض (درهم)</th><th>آخر سعر (درهم)</th><th>حالة السوق</th><th>مصدر البيانات</th></tr></thead><tbody id="markets"><tr><td colspan="7" class="empty">لا توجد بيانات سوق مستلمة. لن نعرض أسعاراً تجريبية على أنها أسعار حقيقية.</td></tr></tbody></table></div><div class="notice">اختر سهماً لعرض الشموع التاريخية المتاحة. لا تظهر الأسعار وأحجام التداول إلا عند ورودها من مزود البيانات المتصل.</div></section>
 <section class="panel"><h2 id="history-title">البيانات التاريخية OHLCV</h2><div class="toolbar"><label for="timeframe">الفترة</label><select id="timeframe"><option>1d</option><option>1h</option><option>30m</option><option>15m</option><option>5m</option><option>1m</option></select><button id="load-history" disabled>تحميل البيانات</button><button id="export-history" disabled>تصدير CSV</button><span class="meta" id="history-meta">اختر سهماً من الجدول أعلاه.</span></div><div class="chart-box"><canvas id="candle-chart" aria-label="Historical OHLC candlestick chart"></canvas><div class="chart-empty" id="chart-empty">اختر سهماً تتوفر له بيانات تاريخية لعرض الرسم البياني.</div></div><div class="table-wrap"><table><thead><tr><th>الوقت (UTC)</th><th>الافتتاح</th><th>الأعلى</th><th>الأدنى</th><th>الإغلاق</th><th>حجم التداول</th></tr></thead><tbody id="history"><tr><td colspan="6" class="empty">لم يتم اختيار سهم.</td></tr></tbody></table></div></section>
 </main>
 <script src="uae-market-calendar.js"></script><script src="uae-market-data.js"></script>
@@ -109,6 +115,52 @@ $("export-history").addEventListener("click",()=>{
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
  a.href=url;a.download=selected.venue+"-"+selected.symbol+"-"+$("timeframe").value+".csv";a.click();URL.revokeObjectURL(url);
 });
+
+const directoryItems = [
+ {venue:"DFM",symbol:"EMAAR",name:"إعمار العقارية"},
+ {venue:"DFM",symbol:"EMAARDEV",name:"إعمار للتطوير"},
+ {venue:"DFM",symbol:"DEWA",name:"هيئة كهرباء ومياه دبي"},
+ {venue:"DFM",symbol:"DIB",name:"بنك دبي الإسلامي"},
+ {venue:"DFM",symbol:"EMIRATESNBD",name:"بنك الإمارات دبي الوطني"},
+ {venue:"DFM",symbol:"DU",name:"الإمارات للاتصالات المتكاملة"},
+ {venue:"DFM",symbol:"SALIK",name:"سالك"},
+ {venue:"DFM",symbol:"AIRARABIA",name:"العربية للطيران"},
+ {venue:"DFM",symbol:"PARKIN",name:"باركن"},
+ {venue:"DFM",symbol:"TALABAT",name:"طلبات"},
+ {venue:"DFM",symbol:"TECOM",name:"مجموعة تيكوم"},
+ {venue:"DFM",symbol:"DTC",name:"تاكسي دبي"},
+ {venue:"ADX",symbol:"ALDAR",name:"الدار العقارية"},
+ {venue:"ADX",symbol:"ADCB",name:"بنك أبوظبي التجاري"},
+ {venue:"ADX",symbol:"ADIB",name:"مصرف أبوظبي الإسلامي"},
+ {venue:"ADX",symbol:"ADNOCGAS",name:"أدنوك للغاز"},
+ {venue:"ADX",symbol:"ADNOCDRILL",name:"أدنوك للحفر"},
+ {venue:"ADX",symbol:"ADNOCDIST",name:"أدنوك للتوزيع"},
+ {venue:"ADX",symbol:"ADNOCLS",name:"أدنوك للإمداد والخدمات"},
+ {venue:"ADX",symbol:"FAB",name:"بنك أبوظبي الأول"},
+ {venue:"ADX",symbol:"IHC",name:"الشركة العالمية القابضة"},
+ {venue:"ADX",symbol:"AGTHIA",name:"مجموعة أغذية"},
+ {venue:"ADX",symbol:"ADPORTS",name:"مجموعة موانئ أبوظبي"},
+ {venue:"ADX",symbol:"PRESIGHT",name:"بريسايت"}
+];
+function renderDirectory(){
+ const venue=$("directory-venue").value,term=$("directory-search").value.trim().toLowerCase();
+ const items=directoryItems.filter(item=>(venue==="all"||item.venue===venue)&&(!term||item.symbol.toLowerCase().includes(term)||item.name.toLowerCase().includes(term)));
+ const host=$("directory-results");host.replaceChildren();
+ if(!items.length){const p=document.createElement("p");p.className="empty";p.textContent="لا توجد شركات تطابق البحث.";host.appendChild(p);return}
+ items.forEach(item=>{
+  const card=document.createElement("article");card.className="market-card";
+  const top=document.createElement("div");top.className="market-card-top";
+  const name=document.createElement("strong");name.textContent=item.name;
+  const venueTag=document.createElement("span");venueTag.className="exchange-code";venueTag.textContent=item.venue;
+  top.append(name,venueTag);
+  const symbol=document.createElement("div");symbol.className="meta";symbol.textContent=item.symbol;
+  card.append(top,symbol);host.appendChild(card);
+ });
+}
+$("directory-venue").addEventListener("change",renderDirectory);
+$("directory-search").addEventListener("input",renderDirectory);
+renderDirectory();
+
 window.addEventListener("resize",()=>drawCandles(currentBars));renderScheduledSessions();setInterval(renderScheduledSessions,30000);refresh();setInterval(refresh,10000);
 })();
 </script>

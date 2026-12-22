@@ -23,7 +23,7 @@ Keep the service on a private interface. Do not expose the ingest endpoint publi
 - `GET /health` — process health only; does not mean market data is connected.
 - `GET /v1/status` — overall freshness, independent DFM and ADX feed states and last provider per venue, plus persistence status.
 - `GET /v1/markets` — current instrument, quote, and last-trade snapshots with per-instrument freshness.
-- `GET /v1/history?venue=DFM&symbol=...&timeframe=1d&limit=300` — stored OHLCV bars (up to 1,000 returned; 5,000 retained per series).
+- `GET /v1/history?venue=DFM&symbol=...&timeframe=1d&limit=300` — stored OHLCV bars (up to 1,000 returned; 5,000 retained per series and 250,000 bars total).
 
 By default, snapshots and OHLCV bars are held in memory and restart clears them. Set `OPENCHART_GATEWAY_STATE_FILE` to enable optional atomic JSON snapshot persistence across restarts. The file is written with owner-only permissions; keep it on a private, backed-up volume and do not serve it as a static asset. This is a lightweight single-process persistence option, not a database or multi-instance store. A same-origin proxy is available in the Node development server at `/api/market-data/status`, `/api/market-data/markets`, and `/api/market-data/history`; the original crypto chart and native Rattle server are not yet wired to these routes. A separate read-only UAE dashboard is available at `/uae.html` in the Node development server; it consumes the proxy and displays only provider-supplied instrument, quote, trade, and historical-bar data. It does not fall back to simulated prices.
 
@@ -43,7 +43,6 @@ Body may be one event or an array of up to 500 events. Each event requires:
   "provider": "provider product identifier",
   "exchangeTimeMs": 1790000000000,
   "providerTimeMs": 1790000000010,
-  "receiveTimeMs": 1790000000020,
   "sequence": 12345,
   "dataMode": "real_time | delayed | end_of_day | historical | unspecified"
 }
@@ -57,7 +56,7 @@ Trade fields: `price`, `size`.
 
 Bar fields: `timeframe` (`1m`, `5m`, `15m`, `30m`, `1h`, `1d`), `barTimeMs`, `open`, `high`, `low`, `close`, `volume`. Repeated updates for the same bar timestamp replace that bar; returned bars are sorted by timestamp.
 
-All timestamps are Unix milliseconds: `exchangeTimeMs` preserves the exchange event time, optional `providerTimeMs` preserves the ICE system/provider UTC timestamp when supplied, and `receiveTimeMs` records when the gateway received the event. Keep all three distinct; do not substitute local receive time for either source timestamp. Sequence numbers are checked independently for each provider/venue/symbol/event type, so a provider failover can begin with its own sequence range. Duplicate or out-of-order events are rejected. Provider-native precision and event semantics must be mapped by the licensed bridge; this gateway does not infer them. The optional `dataMode` is accepted on quote, trade, and bar events; it defaults to `unspecified`. Only set `real_time`, `delayed`, `end_of_day`, or `historical` when the provider's documentation or entitlement metadata explicitly supports that classification. Freshness (`connected`/`stale`/`unavailable`) is independent of data delay. See [provider access assessment](../../docs/market-data/provider-access-assessment.md).
+All timestamps are Unix milliseconds: `exchangeTimeMs` preserves the exchange event time, optional `providerTimeMs` preserves the ICE system/provider UTC timestamp when supplied, and `receiveTimeMs` is assigned by the gateway at ingress (any inbound value is ignored). Keep all three distinct; do not substitute local receive time for either source timestamp. Symbol and provider identifiers cannot contain colons or control characters because they participate in stable storage and sequence keys. Sequence numbers are checked independently for each provider/venue/symbol/event type, so a provider failover can begin with its own sequence range. Duplicate or out-of-order events are rejected. Provider-native precision and event semantics must be mapped by the licensed bridge; this gateway does not infer them. The optional `dataMode` is accepted on quote, trade, and bar events; it defaults to `unspecified`. Only set `real_time`, `delayed`, `end_of_day`, or `historical` when the provider's documentation or entitlement metadata explicitly supports that classification. Freshness (`connected`/`stale`/`unavailable`) is independent of data delay. See [provider access assessment](../../docs/market-data/provider-access-assessment.md).
 
 ## Normalized NDJSON bridge
 
@@ -73,7 +72,7 @@ The helper enforces a 32 KiB maximum NDJSON line while streaming stdin, batches 
 
 ## Operational limitations
 
-- In-memory snapshots by default, with optional atomic JSON snapshot persistence when `OPENCHART_GATEWAY_STATE_FILE` is configured. This is not a durable database, multi-instance store, or event replay log.
+- In-memory snapshots by default, with optional atomic JSON snapshot persistence when `OPENCHART_GATEWAY_STATE_FILE` is configured. This is not a durable database, multi-instance store, or event replay log. Guardrails cap instruments, quotes, trades, sequence keys, market keys, history series, and total retained history bars to prevent unbounded process growth.
 - No WebSocket/SSE push yet; consumers poll the read endpoints.
 - No market-depth endpoint yet. ICE's published DFM dataset is MBP Level 2 and ADX dataset is MBO Level 3; these distinct structures require an entitlement-aware schema-specific implementation. Do not infer depth from quotes.
 - No automatic ICE connection, authentication, entitlement discovery, or symbol mapping. The ICE customer SDK/wire-protocol package and connection parameters are not present.
